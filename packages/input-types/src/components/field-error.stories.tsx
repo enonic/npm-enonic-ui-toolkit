@@ -1,7 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/preact-vite';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 
+import { useEditAnnouncement } from '../hooks/use-edit-announcement';
 import { FieldError } from './field-error';
+import { LiveAnnouncement } from './live-announcement';
 
 const meta: Meta<typeof FieldError> = {
   title: 'Form/FieldError',
@@ -62,6 +64,43 @@ export const Dismissible: Story = {
   render: () => <DismissibleDemo />,
 };
 
+function ValidationDemo() {
+  const id = useId();
+  const errorId = `${id}-error`;
+  const [value, setValue] = useState('Valid value');
+  const message = value.trim() ? undefined : 'This field is required';
+  const { markEdited, announcement } = useEditAnnouncement('Required value', message);
+
+  return (
+    <div className="flex w-80 flex-col gap-y-2 p-4">
+      <label htmlFor={id}>Required value</label>
+      <input
+        id={id}
+        value={value}
+        required
+        aria-invalid={!!message || undefined}
+        aria-describedby={message ? errorId : undefined}
+        onChange={(event) => {
+          markEdited();
+          setValue(event.currentTarget.value);
+        }}
+        className="rounded-sm border border-bdr-subtle bg-surface-neutral px-3 py-2 text-main"
+      />
+      <FieldError id={errorId} message={message} />
+      <LiveAnnouncement announcement={announcement} />
+      <p className="text-sm text-subtle">
+        Clear the value to hear the field label and error once after a short pause. Enter a valid
+        value and clear it again to repeat the error. The live region stays beside this field.
+      </p>
+    </div>
+  );
+}
+
+export const ValidationAnnouncement: Story = {
+  name: 'Features / Validation announcement',
+  render: () => <ValidationDemo />,
+};
+
 export const AllVariants: Story = {
   name: 'States / All Variants',
   render: () => (
@@ -79,7 +118,7 @@ export const AllVariants: Story = {
         <FieldError message="Maximum 3 occurrences allowed" />
       </div>
       <div>
-        <h3 className="mb-3 font-medium text-sm">No error (renders nothing)</h3>
+        <h3 className="mb-3 font-medium text-sm">No error (nothing visible)</h3>
         <FieldError message={undefined} />
       </div>
     </div>

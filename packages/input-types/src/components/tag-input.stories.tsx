@@ -87,6 +87,7 @@ function DemoTagInput({
         input={input}
         enabled={enabled}
         errors={state.occurrenceValidation}
+        occurrenceErrorMessage={occurrenceError}
         suggestTags={
           suggestions
             ? (query) =>

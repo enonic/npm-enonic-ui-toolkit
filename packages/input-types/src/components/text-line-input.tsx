@@ -96,6 +96,7 @@ export const TextLineInput = ({
       tabIndex={processing ? -1 : undefined}
       highlight={isBlinking}
       error={getFirstError(errors, t)}
+      errorLive={false}
       endAddon={counterAddon}
     />
   );

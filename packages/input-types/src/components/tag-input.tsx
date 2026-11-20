@@ -35,12 +35,14 @@ import { useValidationVisibility } from '../context/validation-visibility';
 import { type Value, ValueTypes } from '../data';
 import type { InputTypeConfig } from '../descriptor/input-type-config';
 import { resolveValidationMessage } from '../descriptor/validation-result';
+import { useEditAnnouncement } from '../hooks/use-edit-announcement';
 import { useInputTypesPhrases } from '../i18n/use-phrases';
 import type { Occurrences } from '../schema';
 import type { SelfManagedComponentProps, ElementRole } from '../types';
 import { getInputAccessibleName } from '../utils/accessibility';
 import { getFirstError, getOccurrenceErrorMessage } from '../utils/validation';
 import { FieldError } from './field-error';
+import { LiveAnnouncement } from './live-announcement';
 import {
   HANDLE_TOUCH_SENSOR_OPTIONS,
   MOUSE_SENSOR_OPTIONS,
@@ -787,6 +789,7 @@ export const TagInput = ({
   input,
   enabled,
   errors,
+  occurrenceErrorMessage,
   suggestTags,
 }: TagInputProps): ReactElement => {
   const t = useInputTypesPhrases();
@@ -883,6 +886,10 @@ export const TagInput = ({
     .find(Boolean);
   const fieldErrorText = firstVisibleFieldError ?? hiddenCustomError;
   const fieldMessage = fieldErrorText ?? (visibility !== 'all' ? occurrenceError : undefined);
+  const { markEdited, announcement } = useEditAnnouncement(
+    input.getLabel(),
+    fieldMessage ?? occurrenceErrorMessage,
+  );
   const hasErrors = fieldErrorText != null || occurrenceError != null;
 
   const focusInput = (): void => {
@@ -998,6 +1005,7 @@ export const TagInput = ({
     if (labelsToCommit.length === 0) {
       return { committedCount: 0, usedHiddenSlots: 0 };
     }
+    markEdited();
     const nextVisibleTagCount = visibleTagCount + labelsToCommit.length;
     const hasRoomForAnother = maximum === 0 || nextVisibleTagCount < maximum;
     const nextFocusableElements =
@@ -1075,7 +1083,9 @@ export const TagInput = ({
   };
 
   const handleRemove = (index: number, options: RemoveTagOptions = {}): void => {
+    if (values[index] === undefined) return;
     setTouched(true);
+    markEdited();
     const { activateInput = false, focusPreviousTag = false, commitCurrentDraft = false } = options;
     let removeIndex = index;
     if (commitCurrentDraft) {
@@ -1144,6 +1154,7 @@ export const TagInput = ({
     if (editingEntry == null) return false;
     const normalized = normalizeTagDraft(rawDraft);
     if (!hasRenderableTagLabel(normalized)) {
+      markEdited();
       onRemove(editingEntry.originalIndex);
       cancelEditing();
       if (explicit) focusDraftInput();
@@ -1163,6 +1174,7 @@ export const TagInput = ({
         : [];
     const currentLabel = normalizeTagDraft(getTagLabel(editingEntry.value));
     if (normalized !== currentLabel) {
+      markEdited();
       onChange(editingEntry.originalIndex, ValueTypes.STRING.newValue(normalized), normalized);
     }
     cancelEditing();
@@ -1186,6 +1198,7 @@ export const TagInput = ({
 
   const removeEditingAndEditPrevious = (): void => {
     if (editingEntry == null) return;
+    markEdited();
     const visibleIndex = tagEntries.findIndex((entry) => entry.id === editingEntry.id);
     const previousEntry = tagEntries[visibleIndex - 1];
     onRemove(editingEntry.originalIndex);
@@ -1466,6 +1479,7 @@ export const TagInput = ({
         ) : null}
       </div>
       <FieldError message={fieldMessage} />
+      <LiveAnnouncement announcement={announcement} />
     </div>
   );
 };

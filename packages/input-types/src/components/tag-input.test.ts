@@ -2953,3 +2953,7 @@ describe('TagInput', () => {
     expect(onMove).toHaveBeenCalledWith(0, 1);
   });
 });
+
+vi.mock('../hooks/use-edit-announcement', () => ({
+  useEditAnnouncement: () => ({ markEdited: vi.fn(), announcement: undefined }),
+}));

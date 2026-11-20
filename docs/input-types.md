@@ -187,9 +187,10 @@ For `architecture.md`'s table, the row this package was waiting for, filled in:
 | `input-types` | `react`\*, `react-dom`\*, `preact`\*, `@enonic/ui`, `@enonic/ui-utils`, `@dnd-kit/core`, `@dnd-kit/sortable`, `focus-trap-react` | `@enonic/ui-types`, `lucide-react` |
 
 `@enonic/ui`'s floor is 1.8.0, as it is `ui-kit`'s: 1.8.0 shipped `RequiredFieldIndicator`
-(npm-enonic-ui#630), and the toolkit moves its floor with each release it builds against. The
-`@dnd-kit` pair is a peer for the reason `react-resizable-panels` is: a sortable finds its
-`DndContext` through a context, and two copies are two contexts. Content Studio and lib-admin-ui
+(npm-enonic-ui#628) and `errorLive={false}` on `Input`, so the toolkit can own error announcements
+while keeping `aria-describedby` (npm-enonic-ui#631). The toolkit moves its floor with each release
+it builds against. The `@dnd-kit` pair is a peer for the reason `react-resizable-panels` is: a
+sortable finds its `DndContext` through a context, and two copies are two contexts. Content Studio and lib-admin-ui
 both carry the pair already. `focus-trap-react` is what the set confirmations trap focus with, as
 `@enonic/ui`'s dialog does; since 1.4.0 the dialog carries it as a dependency
 (npm-enonic-ui#564), and a peer here resolves to that same copy. `@enonic/ui-utils` is a peer because the property tree checks its value classes

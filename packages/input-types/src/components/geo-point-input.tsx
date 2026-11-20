@@ -79,6 +79,7 @@ export const GeoPointInput = ({
       }
       disabled={!enabled}
       error={getFirstError(errors, t)}
+      errorLive={false}
     />
   );
 };

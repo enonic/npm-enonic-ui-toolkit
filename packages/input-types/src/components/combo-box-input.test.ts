@@ -189,3 +189,7 @@ describe('ComboBoxInput', () => {
     });
   });
 });
+
+vi.mock('../hooks/use-edit-announcement', () => ({
+  useEditAnnouncement: () => ({ markEdited: vi.fn(), announcement: undefined }),
+}));
