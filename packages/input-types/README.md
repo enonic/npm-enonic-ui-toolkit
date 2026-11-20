@@ -90,6 +90,40 @@ Every text the components render is a key under `enonic.inputTypes.*` with an En
 `comparePhrases` from `@enonic/ui-utils` tells it which keys its bundle lacks. The components have
 stories: `pnpm storybook` at the workspace root.
 
+### Validation announcements
+
+A user edit that produces or changes a visible error announces the field label and the error
+once, after a 500 ms pause. Correcting a value and breaking it again repeats the error. Opening
+the form, saving, server errors, external value updates and blur without an edit stay silent.
+Save feedback and focusing the first invalid field belong to the application.
+
+`FieldError` only displays an error and accepts native `div` props, including an `id` for
+`aria-describedby`. Custom input types can use `useEditAnnouncement` with the same messages they
+render, and keep `LiveAnnouncement` mounted next to the field, including inside modal dialogs:
+
+```tsx
+const { markEdited, announcement } = useEditAnnouncement(label, message);
+
+<>
+  <Input
+    label={label}
+    value={value}
+    error={message}
+    errorLive={false}
+    onChange={(event) => {
+      markEdited();
+      setValue(event.currentTarget.value);
+    }}
+  />
+  <LiveAnnouncement announcement={announcement} />
+</>;
+```
+
+Mark only user edits. For several errors, pass a record keyed by stable occurrence IDs, so moving
+or removing rows does not announce an error that only changed position. The first changed,
+non-empty message is spoken; clearing an error cancels pending speech. `LiveAnnouncement` stays
+inside the field's DOM subtree and debounces repeated edits; it never portals to `document.body`.
+
 ## The form
 
 `FormRenderer` renders a whole form over one property set, item by item as its `kind` says: an

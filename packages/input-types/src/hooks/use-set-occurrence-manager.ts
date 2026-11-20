@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
 import type { PropertySet } from '../data';
 import {
@@ -20,23 +20,21 @@ export function useSetOccurrenceManager(
   propertySets: PropertySet[],
 ): UseSetOccurrenceManagerResult {
   const manager = useMemo(() => new SetOccurrenceManager(occurrences, propertySets), [occurrences]);
-  const [state, setState] = useState<SetOccurrenceManagerState>(() => manager.getState());
+  const [, setTick] = useState(0);
 
-  useEffect(() => {
-    manager.syncPropertySets(propertySets);
-    setState(manager.getState());
-  }, [manager, propertySets]);
+  // Validation must see the new count in this commit, before an edit can announce stale errors.
+  useMemo(() => manager.syncPropertySets(propertySets), [manager, propertySets]);
 
   const add = useCallback((): { id: string } | undefined => {
     const result = manager.add();
-    if (result !== undefined) setState(manager.getState());
+    if (result !== undefined) setTick((tick) => tick + 1);
     return result;
   }, [manager]);
 
   const remove = useCallback(
     (index: number): boolean => {
       const removed = manager.remove(index);
-      if (removed) setState(manager.getState());
+      if (removed) setTick((tick) => tick + 1);
       return removed;
     },
     [manager],
@@ -45,11 +43,11 @@ export function useSetOccurrenceManager(
   const move = useCallback(
     (fromIndex: number, toIndex: number): boolean => {
       const moved = manager.move(fromIndex, toIndex);
-      if (moved) setState(manager.getState());
+      if (moved) setTick((tick) => tick + 1);
       return moved;
     },
     [manager],
   );
 
-  return { state, add, remove, move };
+  return { state: manager.getState(), add, remove, move };
 }

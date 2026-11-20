@@ -40,7 +40,7 @@ vi.mock('@enonic/ui', () => ({
 }));
 
 vi.mock('../i18n/use-phrases', () => ({
-  useInputTypesPhrases: () => (key: string) => key,
+  useInputTypesPhrases: mocks.useI18n,
 }));
 
 vi.mock('./sortable-grid-list', () => ({
@@ -168,10 +168,7 @@ describe('OccurrenceList', () => {
 
     const tree = OccurrenceList.Root(makeProps({ input, state }));
 
-    expect(getFieldErrorMessage(tree)).toEqual({
-      key: 'enonic.inputTypes.occurrence.breaksMin',
-      values: [2],
-    });
+    expect(getFieldErrorMessage(tree)).toBe('enonic.inputTypes.occurrence.breaksMin:2');
   });
 
   it('suppresses occurrence error when field errors exist', () => {

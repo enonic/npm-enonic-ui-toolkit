@@ -186,8 +186,8 @@ For `architecture.md`'s table, the row this package was waiting for, filled in:
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
 | `input-types` | `react`\*, `react-dom`\*, `preact`\*, `@enonic/ui`, `@enonic/ui-utils`, `@dnd-kit/core`, `@dnd-kit/sortable`, `focus-trap-react` | `@enonic/ui-types`, `lucide-react` |
 
-`@enonic/ui`'s floor is 1.4.0, as it is `ui-kit`'s: 1.3.0 shipped `I18nProvider` and `usePhrases`
-(npm-enonic-ui#542), and the toolkit moves its floor with each release it builds against. The
+`input-types` requires `@enonic/ui` `^1.8.0`: its `Input` supports `errorLive={false}`, so the
+toolkit can own error announcements while keeping `aria-describedby` (npm-enonic-ui#631). The
 `@dnd-kit` pair is a peer for the reason `react-resizable-panels` is: a sortable finds its
 `DndContext` through a context, and two copies are two contexts. Content Studio and lib-admin-ui
 both carry the pair already. `focus-trap-react` is what the set confirmations trap focus with, as
