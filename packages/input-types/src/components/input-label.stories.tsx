@@ -1,3 +1,4 @@
+import { Input } from '@enonic/ui';
 import type { Meta, StoryObj } from '@storybook/preact-vite';
 
 import { InputBuilder } from '../schema';
@@ -37,7 +38,12 @@ export const LabelOnly: Story = {
 
 export const RequiredLabel: Story = {
   name: 'Examples / Required Label',
-  render: () => <InputLabel input={makeInput({ label: 'Full Name', minOccurrences: 1 })} />,
+  render: () => (
+    <div className="group/field flex w-80 flex-col gap-2">
+      <InputLabel input={makeInput({ label: 'Full Name', minOccurrences: 1 })} />
+      <Input aria-label="Full Name" aria-required />
+    </div>
+  ),
 };
 
 export const DescriptionOnly: Story = {

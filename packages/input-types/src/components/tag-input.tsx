@@ -122,6 +122,7 @@ type TagViewState = {
 type TagDraftInputProps = {
   draft: string;
   accessibleName: string;
+  required?: boolean;
   enterKeyHint?: 'enter' | 'next';
   enabled: boolean;
   invalid: boolean;
@@ -409,6 +410,7 @@ function getCompactedTagIndex(values: readonly Value[], index: number): number {
 function renderTagDraftInput({
   draft,
   accessibleName,
+  required,
   enterKeyHint,
   enabled,
   invalid,
@@ -434,7 +436,9 @@ function renderTagDraftInput({
     >
       <Input
         ref={inputRef}
+        data-mobile-focus-target
         aria-label={accessibleName}
+        aria-required={required || undefined}
         enterKeyHint={enterKeyHint}
         className={cn(
           '[&_input]:px-2.5 [&_input]:text-sm',
@@ -1409,6 +1413,7 @@ export const TagInput = ({
                 renderTagDraftInput({
                   draft,
                   accessibleName: getInputAccessibleName(input),
+                  required: occurrences.minimumBreached(visibleTagCount),
                   enterKeyHint,
                   enabled,
                   invalid: isDraftDuplicate,
