@@ -34,6 +34,7 @@ export const occurrencePhrases = {
 } as const;
 
 export const setPhrases = {
+  'enonic.inputTypes.set.required': 'Required',
   'enonic.inputTypes.set.add': 'Add',
   'enonic.inputTypes.set.addAbove': 'Add above',
   'enonic.inputTypes.set.addBelow': 'Add below',

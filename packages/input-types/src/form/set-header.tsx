@@ -44,15 +44,25 @@ export const SetHeader = ({
 
   return (
     <div className="flex flex-col gap-1" data-component={SET_HEADER_NAME}>
-      <div className="flex items-center justify-between gap-2.5">
-        <div className="flex items-baseline gap-1">
-          <span className="text-base font-semibold">{label}</span>
-          {isRequired && <span className="text-sm text-destructive">*</span>}
+      <div className="flex items-baseline justify-between gap-2.5">
+        <div
+          className="min-w-0 text-base font-semibold [overflow-wrap:anywhere]"
+          data-mobile-focus-target={false}
+        >
+          {label}
+          {isRequired && (
+            <span className="font-normal text-subtle [word-spacing:0.75rem]">
+              {' '}
+              <span className="[word-spacing:normal]">
+                {`(${t('enonic.inputTypes.set.required')})`}
+              </span>
+            </span>
+          )}
         </div>
         {showToggle && (
           <Button
             size="sm"
-            className={cn('-my-1 h-8 px-1.5 focus-visible:ring-offset-0')}
+            className={cn('-my-1 h-8 shrink-0 px-1.5 focus-visible:ring-offset-0')}
             onClick={handleToggle}
           >
             {toggleLabel}

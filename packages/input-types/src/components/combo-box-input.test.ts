@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ValueTypes } from '../data';
 import type { ComboBoxConfig } from '../descriptor/input-type-config';
 import { ComboBoxDescriptor } from '../descriptor/option-descriptors';
-import { Occurrences } from '../schema';
+import { Input, Occurrences } from '../schema';
 import type { SelfManagedComponentProps } from '../types';
 import { ComboBoxInput } from './combo-box-input';
 
@@ -72,7 +72,7 @@ function makeProps(overrides: Partial<ComboBoxInputProps> = {}): ComboBoxInputPr
     onMove: vi.fn(),
     occurrences: Occurrences.minmax(1, 3),
     config: { options: [{ label: 'Alpha', value: 'a' }] },
-    input: null as never,
+    input: Input.create().setName('options').setLabel('Options').build(),
     enabled: true,
     errors: [],
     ...overrides,

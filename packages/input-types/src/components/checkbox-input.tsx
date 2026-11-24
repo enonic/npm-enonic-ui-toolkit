@@ -51,6 +51,7 @@ export const CheckboxInput = ({
       <Checkbox
         ref={inputRef}
         data-mobile-focus-target
+        aria-required={isRequired || undefined}
         checked={isChecked}
         label={input.getLabel()}
         className={ALIGNMENT_CLASSES[config.alignment]}
