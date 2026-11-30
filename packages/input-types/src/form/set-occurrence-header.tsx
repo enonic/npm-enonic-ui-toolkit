@@ -95,7 +95,12 @@ export const SetOccurrenceHeader = ({
               onClick={onToggle}
             >
               {children}
-              {hasErrors && <FilledOctagonAlert size={16} className="shrink-0 text-error" />}
+              {hasErrors && (
+                <FilledOctagonAlert
+                  size={16}
+                  className="shrink-0 text-error group-data-[tone=inverse]:not-dark:text-error-rev"
+                />
+              )}
             </button>
             <button
               type="button"
