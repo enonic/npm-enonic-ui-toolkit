@@ -20,6 +20,8 @@ export type FormRendererProps = {
   notify?: (message: string) => void;
   /** Lets a form-wide `all` reach the occurrences added during the session; see `FormRenderContextValue`. */
   revealFreshOccurrences?: boolean;
+  /** Changes when the application saves the form; see `FormRenderContextValue`. */
+  savedRevision?: number;
 };
 
 /**
@@ -36,6 +38,7 @@ export const FormRenderer = ({
   registry,
   notify,
   revealFreshOccurrences,
+  savedRevision,
 }: FormRendererProps): ReactElement => {
   const excluded = useMemo(
     () => new Set((excludeInputTypes ?? []).map((name) => name.toLowerCase())),
@@ -56,6 +59,7 @@ export const FormRenderer = ({
       applicationKey={applicationKey}
       notify={notify}
       revealFreshOccurrences={revealFreshOccurrences}
+      savedRevision={savedRevision}
     >
       <div className="flex flex-col gap-7.5" data-component="FormRenderer">
         {items.map((item, index) => (

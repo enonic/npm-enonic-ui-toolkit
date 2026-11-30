@@ -182,20 +182,24 @@ export function effectiveOccurrenceVisibility(
 
 /**
  * Per-occurrence error visibility: an occurrence added during the session shows nothing until
- * the user edits it, whatever the form-wide visibility says, since the form's setting is not
- * per occurrence — unless the form's `revealFreshOccurrences` lets `all` through.
+ * the user edits it, and then only the errors of the fields they touched, whatever the form-wide
+ * visibility says, since the form's setting is not per occurrence — unless the form's
+ * `revealFreshOccurrences` lets `all` through, or until its `savedRevision` changes.
  */
 export function useSetChildShowErrors(
   propertyArray: PropertyArray,
   propertySets: PropertySet[],
 ): UseSetChildShowErrorsResult {
   const validationVisibility = useValidationVisibility();
-  const revealFresh = useOptionalFormRender()?.revealFreshOccurrences ?? false;
+  const formRender = useOptionalFormRender();
+  const revealFresh = formRender?.revealFreshOccurrences ?? false;
+  const savedRevision = formRender?.savedRevision;
   const [tick, setTick] = useState(0);
   const [setInteracted, setSetInteracted] = useState(false);
+  // A save starts the records over: what was added before it is not fresh any more.
   const occurrenceInteractions = useMemo(
     () => new WeakMap<PropertySet, OccurrenceInteraction>(),
-    [],
+    [savedRevision],
   );
 
   useEffect(() => {
@@ -232,7 +236,8 @@ export function useSetChildShowErrors(
       }
       if (set === undefined) return;
       const recorded = occurrenceInteractions.get(set)?.validationVisibility;
-      const nextVisibility = (recorded ?? validationVisibility) === 'none' ? 'all' : recorded;
+      const nextVisibility =
+        (recorded ?? validationVisibility) === 'none' ? 'interactive' : recorded;
       occurrenceInteractions.set(set, { interacted: true, validationVisibility: nextVisibility });
       setTick((t) => t + 1);
     };

@@ -9,6 +9,7 @@ import {
   ValidationVisibilityProvider,
 } from '../context/validation-visibility';
 import { type PropertyArray, PropertyTree } from '../data';
+import { FormRenderProvider } from './form-render-context';
 import {
   effectiveOccurrenceVisibility,
   useSetChildShowErrors,
@@ -76,6 +77,63 @@ describe('useSetChildShowErrors', () => {
 
     expect(result.current.childShowErrors.get(0)).toBe(true);
     expect(result.current.childShowErrors.get(1)).toBe(false);
+  });
+
+  it('reveals only the touched fields of an occurrence added during the session once it is edited', () => {
+    const root = new PropertyTree().getRoot();
+    root.addPropertySet('items');
+    const array = root.getPropertyArray('items')!;
+
+    const { result, rerender } = renderShowErrors(array, 'all');
+    const fresh = root.addPropertySet('items');
+    fresh.addString('name', '');
+    rerender('all');
+
+    expect(result.current.childValidationVisibility.get(1)).toBe('none');
+
+    fresh.setString('name', 0, 'value');
+    rerender('all');
+
+    expect(result.current.childValidationVisibility.get(0)).toBe('all');
+    expect(result.current.childValidationVisibility.get(1)).toBe('interactive');
+    expect(result.current.childShowErrors.get(1)).toBe(true);
+  });
+
+  it('lets an occurrence added during the session follow the form once the form is saved', () => {
+    const root = new PropertyTree().getRoot();
+    root.addPropertySet('items');
+    const array = root.getPropertyArray('items')!;
+    let savedRevision = 0;
+    const sets = () => array.getProperties().map((property) => property.getPropertySet()!);
+    const { result, rerender } = renderHook(() => useSetChildShowErrors(array, sets()), {
+      wrapper: ({ children }: { children?: ReactNode }) =>
+        createElement(
+          ValidationVisibilityProvider,
+          { visibility: 'all' },
+          createElement(FormRenderProvider, { enabled: true, savedRevision }, children),
+        ),
+    });
+
+    const fresh = root.addPropertySet('items');
+    fresh.addString('name', '');
+    fresh.setString('name', 0, 'value');
+    root.addPropertySet('items');
+    rerender();
+
+    expect(result.current.childValidationVisibility.get(1)).toBe('interactive');
+    expect(result.current.childValidationVisibility.get(2)).toBe('none');
+
+    savedRevision = 1;
+    rerender();
+
+    expect(result.current.childValidationVisibility.get(1)).toBe('all');
+    expect(result.current.childValidationVisibility.get(2)).toBe('all');
+    expect(result.current.childShowErrors.get(2)).toBe(true);
+
+    root.addPropertySet('items');
+    rerender();
+
+    expect(result.current.childValidationVisibility.get(3)).toBe('none');
   });
 });
 
