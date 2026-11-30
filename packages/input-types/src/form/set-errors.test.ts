@@ -96,7 +96,8 @@ describe('useSetChildShowErrors', () => {
 
     expect(result.current.childValidationVisibility.get(0)).toBe('all');
     expect(result.current.childValidationVisibility.get(1)).toBe('interactive');
-    expect(result.current.childShowErrors.get(1)).toBe(true);
+    expect(result.current.childShowErrors.get(0)).toBe(true);
+    expect(result.current.childShowErrors.get(1)).toBe(false);
   });
 
   it('lets an occurrence added during the session follow the form once the form is saved', () => {
@@ -122,12 +123,14 @@ describe('useSetChildShowErrors', () => {
 
     expect(result.current.childValidationVisibility.get(1)).toBe('interactive');
     expect(result.current.childValidationVisibility.get(2)).toBe('none');
+    expect(result.current.childShowErrors.get(1)).toBe(false);
 
     savedRevision = 1;
     rerender();
 
     expect(result.current.childValidationVisibility.get(1)).toBe('all');
     expect(result.current.childValidationVisibility.get(2)).toBe('all');
+    expect(result.current.childShowErrors.get(1)).toBe(true);
     expect(result.current.childShowErrors.get(2)).toBe(true);
 
     root.addPropertySet('items');

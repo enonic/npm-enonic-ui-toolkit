@@ -156,7 +156,6 @@ export function useSetServerErrors(propertySets: PropertySet[]): Map<number, boo
 }
 
 type OccurrenceInteraction = {
-  interacted: boolean;
   /** Only an occurrence added during the session has its own; the rest follow the form's. */
   validationVisibility?: ValidationVisibility;
 };
@@ -215,7 +214,7 @@ export function useSetChildShowErrors(
       }
       const set = property.getPropertySet();
       if (set === undefined) return;
-      occurrenceInteractions.set(set, { interacted: false, validationVisibility: 'none' });
+      occurrenceInteractions.set(set, { validationVisibility: 'none' });
       setSetInteracted(true);
       setTick((t) => t + 1);
     };
@@ -238,7 +237,7 @@ export function useSetChildShowErrors(
       const recorded = occurrenceInteractions.get(set)?.validationVisibility;
       const nextVisibility =
         (recorded ?? validationVisibility) === 'none' ? 'interactive' : recorded;
-      occurrenceInteractions.set(set, { interacted: true, validationVisibility: nextVisibility });
+      occurrenceInteractions.set(set, { validationVisibility: nextVisibility });
       setTick((t) => t + 1);
     };
 
@@ -260,16 +259,12 @@ export function useSetChildShowErrors(
     return map;
   }, [propertySets, tick, validationVisibility, revealFresh, occurrenceInteractions]);
 
+  // The header badge counts the fields the user has not reached yet, so it waits for `all`.
   const childShowErrors = useMemo(() => {
     const map = new Map<number, boolean>();
-    propertySets.forEach((set, index) => {
-      const interaction = occurrenceInteractions.get(set);
-      const recorded = interaction?.validationVisibility ?? validationVisibility;
-      const vv = effectiveOccurrenceVisibility(validationVisibility, recorded, revealFresh);
-      map.set(index, vv === 'all' || (vv === 'interactive' && interaction?.interacted === true));
-    });
+    childValidationVisibility.forEach((visibility, index) => map.set(index, visibility === 'all'));
     return map;
-  }, [propertySets, tick, validationVisibility, revealFresh, occurrenceInteractions]);
+  }, [childValidationVisibility]);
 
   return { childValidationVisibility, childShowErrors, setInteracted };
 }
