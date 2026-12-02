@@ -67,7 +67,7 @@ describe('useSetChildShowErrors', () => {
     expect(result.current.childShowErrors.get(0)).toBe(true);
   });
 
-  it('keeps an occurrence added during the session hidden until it is edited', () => {
+  it('keeps the badge off an occurrence added during the session when the form shows all', () => {
     const root = new PropertyTree().getRoot();
     root.addPropertySet('items');
     const array = root.getPropertyArray('items')!;
@@ -143,22 +143,49 @@ describe('useSetChildShowErrors', () => {
 });
 
 describe('useSetChildShowErrors in a form that shows no errors yet', () => {
-  it('moves an occurrence to the interactive visibility on its first edit', () => {
+  function renderHidden() {
     const root = new PropertyTree().getRoot();
-    const existing = root.addPropertySet('items');
-    existing.addString('name', '');
+    const edited = root.addPropertySet('items');
+    edited.addString('name', '');
+    root.addPropertySet('items');
     const array = root.getPropertyArray('items')!;
+    let visibility: ValidationVisibility = 'none';
     const sets = () => array.getProperties().map((property) => property.getPropertySet()!);
-    const { result, rerender } = renderHook(() => useSetChildShowErrors(array, sets()), {
+    const hook = renderHook(() => useSetChildShowErrors(array, sets()), {
       wrapper: ({ children }: { children?: ReactNode }) =>
-        createElement(ValidationVisibilityProvider, { visibility: 'none' }, children),
+        createElement(ValidationVisibilityProvider, { visibility }, children),
     });
+    return {
+      result: hook.result,
+      edited,
+      rerender: (next: ValidationVisibility) => {
+        visibility = next;
+        hook.rerender();
+      },
+    };
+  }
+
+  it('moves an occurrence to the interactive visibility on its first edit', () => {
+    const { result, edited, rerender } = renderHidden();
     expect(result.current.childValidationVisibility.get(0)).toBe('none');
 
-    existing.setString('name', 0, 'value');
-    rerender();
+    edited.setString('name', 0, 'value');
+    rerender('none');
 
     expect(result.current.childValidationVisibility.get(0)).toBe('interactive');
+    expect(result.current.childValidationVisibility.get(1)).toBe('none');
+  });
+
+  it('lets the edited occurrence follow the form once the form shows all', () => {
+    const { result, edited, rerender } = renderHidden();
+    edited.setString('name', 0, 'value');
+    rerender('none');
+
+    rerender('all');
+
+    expect(result.current.childValidationVisibility.get(0)).toBe('all');
+    expect(result.current.childShowErrors.get(0)).toBe(true);
+    expect(result.current.childValidationVisibility.get(1)).toBe('all');
   });
 });
 

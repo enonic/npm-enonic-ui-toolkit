@@ -212,7 +212,8 @@ export function effectiveOccurrenceVisibility(
  * fields the user touched and no others, whatever the form-wide visibility says, since the form's
  * setting is not per occurrence — unless the form's `revealFreshOccurrences` lets `all` through,
  * or until its `freshOccurrencesKey` changes. Only such an occurrence has a visibility recorded;
- * the rest follow the form's.
+ * the rest follow the form's, except that one edited while the form shows `none` is `interactive`
+ * for as long as the form stays there.
  */
 export function useSetChildShowErrors(
   propertyArray: PropertyArray,
@@ -223,6 +224,7 @@ export function useSetChildShowErrors(
   const recordedVisibility = useFreshRecords(
     () => new WeakMap<PropertySet, ValidationVisibility>(),
   );
+  const [editedWhileHidden] = useState(() => new WeakSet<PropertySet>());
   const [tick, setTick] = useState(0);
   const [setInteracted, setSetInteracted] = useState(false);
 
@@ -261,8 +263,10 @@ export function useSetChildShowErrors(
         set = container.getParent();
       }
       if (set === undefined) return;
-      if ((recordedVisibility.get(set) ?? validationVisibility) !== 'none') return;
-      recordedVisibility.set(set, 'interactive');
+      if (validationVisibility !== 'none' || recordedVisibility.has(set)) return;
+      if (editedWhileHidden.has(set)) return;
+      // Not a record of its own: once the form shows more than `none`, the occurrence follows it.
+      editedWhileHidden.add(set);
       setTick((t) => t + 1);
     };
 
@@ -272,16 +276,27 @@ export function useSetChildShowErrors(
       propertyArray.unPropertyAdded(addHandler);
       propertyArray.unPropertyValueChanged(valueChangedHandler);
     };
-  }, [propertyArray, validationVisibility, recordedVisibility]);
+  }, [propertyArray, validationVisibility, recordedVisibility, editedWhileHidden]);
 
   const childValidationVisibility = useMemo(() => {
     const map = new Map<number, ValidationVisibility>();
     propertySets.forEach((set, index) => {
-      const recorded = recordedVisibility.get(set) ?? validationVisibility;
+      const followed =
+        validationVisibility === 'none' && editedWhileHidden.has(set)
+          ? 'interactive'
+          : validationVisibility;
+      const recorded = recordedVisibility.get(set) ?? followed;
       map.set(index, effectiveOccurrenceVisibility(validationVisibility, recorded, revealFresh));
     });
     return map;
-  }, [propertySets, tick, validationVisibility, revealFresh, recordedVisibility]);
+  }, [
+    propertySets,
+    tick,
+    validationVisibility,
+    revealFresh,
+    recordedVisibility,
+    editedWhileHidden,
+  ]);
 
   // The header badge counts the fields the user has not reached yet, so it waits for `all`.
   const childShowErrors = useMemo(() => {
