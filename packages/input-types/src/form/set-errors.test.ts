@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, renderHook } from '@testing-library/preact';
+import { act, cleanup, renderHook } from '@testing-library/preact';
 import { createElement, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -12,6 +12,7 @@ import { type PropertyArray, PropertyTree } from '../data';
 import { FormRenderProvider } from './form-render-context';
 import {
   effectiveOccurrenceVisibility,
+  useFreshlySelectedOptions,
   useSetChildShowErrors,
   useSetServerErrors,
 } from './set-errors';
@@ -100,18 +101,18 @@ describe('useSetChildShowErrors', () => {
     expect(result.current.childShowErrors.get(1)).toBe(false);
   });
 
-  it('lets an occurrence added during the session follow the form once the form is saved', () => {
+  it('lets an occurrence added during the session follow the form once the key changes', () => {
     const root = new PropertyTree().getRoot();
     root.addPropertySet('items');
     const array = root.getPropertyArray('items')!;
-    let savedRevision = 0;
+    let freshOccurrencesKey = 0;
     const sets = () => array.getProperties().map((property) => property.getPropertySet()!);
     const { result, rerender } = renderHook(() => useSetChildShowErrors(array, sets()), {
       wrapper: ({ children }: { children?: ReactNode }) =>
         createElement(
           ValidationVisibilityProvider,
           { visibility: 'all' },
-          createElement(FormRenderProvider, { enabled: true, savedRevision }, children),
+          createElement(FormRenderProvider, { enabled: true, freshOccurrencesKey }, children),
         ),
     });
 
@@ -125,7 +126,7 @@ describe('useSetChildShowErrors', () => {
     expect(result.current.childValidationVisibility.get(2)).toBe('none');
     expect(result.current.childShowErrors.get(1)).toBe(false);
 
-    savedRevision = 1;
+    freshOccurrencesKey = 1;
     rerender();
 
     expect(result.current.childValidationVisibility.get(1)).toBe('all');
@@ -137,6 +138,44 @@ describe('useSetChildShowErrors', () => {
     rerender();
 
     expect(result.current.childValidationVisibility.get(3)).toBe('none');
+  });
+});
+
+describe('useFreshlySelectedOptions', () => {
+  function renderFreshlySelected() {
+    let freshOccurrencesKey = 0;
+    const hook = renderHook(() => useFreshlySelectedOptions(), {
+      wrapper: ({ children }: { children?: ReactNode }) =>
+        createElement(FormRenderProvider, { enabled: true, freshOccurrencesKey }, children),
+    });
+    return {
+      result: hook.result,
+      changeKey: () => {
+        freshOccurrencesKey += 1;
+        hook.rerender();
+      },
+    };
+  }
+
+  it('holds an option from when it is checked until it is unchecked', async () => {
+    const { result } = renderFreshlySelected();
+    expect(result.current.isFresh('sponsor')).toBe(false);
+
+    await act(() => result.current.mark('sponsor', true));
+    expect(result.current.isFresh('sponsor')).toBe(true);
+    expect(result.current.isFresh('comments')).toBe(false);
+
+    await act(() => result.current.mark('sponsor', false));
+    expect(result.current.isFresh('sponsor')).toBe(false);
+  });
+
+  it('forgets the checked options once the key changes', async () => {
+    const { result, changeKey } = renderFreshlySelected();
+    await act(() => result.current.mark('sponsor', true));
+
+    changeKey();
+
+    expect(result.current.isFresh('sponsor')).toBe(false);
   });
 });
 

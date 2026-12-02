@@ -16,11 +16,12 @@ export type FormRenderContextValue = {
    */
   revealFreshOccurrences?: boolean;
   /**
-   * A number the application changes when it saves the form. The occurrences added before the
-   * change are no longer fresh: they drop their own visibility and follow the form-wide one, so
-   * an application that saves an invalid form and shows `all` after it reveals their errors too.
+   * A value the application changes to say that what was added so far is no longer fresh: those
+   * occurrences and checked options drop their own visibility and follow the form-wide one. An
+   * application that saves an invalid form changes it on a save and shows `all`, which reveals
+   * their errors too; what is added after the change is fresh again.
    */
-  savedRevision?: number;
+  freshOccurrencesKey?: string | number;
 };
 
 const FormRenderContext = createContext<FormRenderContextValue | undefined>(undefined);
@@ -34,12 +35,12 @@ export const FormRenderProvider = ({
   applicationKey,
   notify,
   revealFreshOccurrences,
-  savedRevision,
+  freshOccurrencesKey,
   children,
 }: FormRenderProviderProps): ReactElement => {
   const value = useMemo(
-    () => ({ enabled, applicationKey, notify, revealFreshOccurrences, savedRevision }),
-    [enabled, applicationKey, notify, revealFreshOccurrences, savedRevision],
+    () => ({ enabled, applicationKey, notify, revealFreshOccurrences, freshOccurrencesKey }),
+    [enabled, applicationKey, notify, revealFreshOccurrences, freshOccurrencesKey],
   );
   return <FormRenderContext.Provider value={value}>{children}</FormRenderContext.Provider>;
 };
