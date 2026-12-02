@@ -11,8 +11,8 @@ export type FormRenderContextValue = {
   notify?: (message: string) => void;
   /**
    * Whether a form-wide `all` visibility also reaches the occurrences added during the session.
-   * Off by default: an application that saves an invalid form lets a new occurrence stay quiet
-   * until it is edited. One that refuses to save turns it on, so the refusal shows its reasons.
+   * Off by default: an application that saves an invalid form lets a new occurrence show the
+   * errors of the touched fields only. One that refuses to save turns it on, so the refusal shows its reasons.
    */
   revealFreshOccurrences?: boolean;
   /**

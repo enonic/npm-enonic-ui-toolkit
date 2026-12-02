@@ -208,11 +208,11 @@ export function effectiveOccurrenceVisibility(
 }
 
 /**
- * Per-occurrence error visibility: an occurrence added during the session shows nothing until
- * the user edits it, and then only the errors of the fields they touched, whatever the form-wide
- * visibility says, since the form's setting is not per occurrence — unless the form's
- * `revealFreshOccurrences` lets `all` through, or until its `freshOccurrencesKey` changes. Only
- * such an occurrence has a visibility recorded; the rest follow the form's.
+ * Per-occurrence error visibility: an occurrence added during the session shows the errors of the
+ * fields the user touched and no others, whatever the form-wide visibility says, since the form's
+ * setting is not per occurrence — unless the form's `revealFreshOccurrences` lets `all` through,
+ * or until its `freshOccurrencesKey` changes. Only such an occurrence has a visibility recorded;
+ * the rest follow the form's.
  */
 export function useSetChildShowErrors(
   propertyArray: PropertyArray,
@@ -239,7 +239,9 @@ export function useSetChildShowErrors(
       }
       const set = property.getPropertySet();
       if (set === undefined) return;
-      recordedVisibility.set(set, 'none');
+      // Not `none`: a field keeps its own record of what was touched, a blur included, and
+      // `none` would hide the error of a field that was touched without a change of its value.
+      recordedVisibility.set(set, 'interactive');
       setSetInteracted(true);
       setTick((t) => t + 1);
     };

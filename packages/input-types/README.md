@@ -128,8 +128,8 @@ as providers; a `registry` prop names another registry than the shared one; `exc
 leaves types out, as a nested form leaves out its host's; `notify` is where the one warning the
 form raises goes — a deselected option's data is dropped on save; `revealFreshOccurrences` lets a
 form-wide `all` visibility reach the occurrences added during the session, for an application
-that refuses to save an invalid form and has to show why — off, a new occurrence stays quiet
-until it is edited, and then shows the errors of the touched fields only. `freshOccurrencesKey`
+that refuses to save an invalid form and has to show why — off, a new occurrence shows the
+errors of the fields the user touched and no others. `freshOccurrencesKey`
 is for the application that does save an invalid form: the form does not know about a save, so
 the application changes the key on one, and what was added before the change follows the
 form-wide visibility from then on, while what is added after it is fresh again.

@@ -108,6 +108,40 @@ const articleForm: FormJson = [
         inputType: 'TextLine',
         occurrences: { minimum: 1, maximum: 1 },
       },
+      {
+        formItemType: 'Input',
+        name: 'code',
+        label: 'Code',
+        helpText: 'Capital letters only',
+        inputType: 'TextLine',
+        occurrences: { minimum: 0, maximum: 1 },
+        config: { regexp: [{ value: '^[A-Z]+$' }] },
+      },
+    ],
+  },
+  {
+    formItemType: 'OptionSet',
+    name: 'channels',
+    label: 'Channels',
+    helpText: 'Add one, check an option and uncheck it',
+    occurrences: { minimum: 0, maximum: 3 },
+    selection: { minimum: 1, maximum: 2 },
+    options: [
+      { name: 'email', label: 'Email' },
+      { name: 'push', label: 'Push notification' },
+      {
+        name: 'feed',
+        label: 'Feed',
+        items: [
+          {
+            formItemType: 'Input',
+            name: 'feedUrl',
+            label: 'Feed URL',
+            inputType: 'TextLine',
+            occurrences: { minimum: 1, maximum: 1 },
+          },
+        ],
+      },
     ],
   },
   {
@@ -271,8 +305,10 @@ export const WithServerErrors: Story = {
 
 /**
  * What an application that saves an invalid form does on a save: it shows `all` and changes
- * `freshOccurrencesKey`. A reference added before the save then shows the errors of the fields
- * that were never touched; one added after it is quiet again.
+ * `freshOccurrencesKey`. A reference or a channel added before the save then shows the errors of
+ * the fields that were never touched; one added after it is quiet again. Before the save a new
+ * occurrence shows the errors of what was touched only: a required input that was left empty, a
+ * code typed in lower case, a channel whose only option was checked and unchecked.
  */
 export const ErrorsAfterSave: Story = {
   name: 'Features / Errors after a save',

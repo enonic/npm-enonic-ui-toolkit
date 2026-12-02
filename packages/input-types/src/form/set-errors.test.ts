@@ -80,7 +80,7 @@ describe('useSetChildShowErrors', () => {
     expect(result.current.childShowErrors.get(1)).toBe(false);
   });
 
-  it('reveals only the touched fields of an occurrence added during the session once it is edited', () => {
+  it('shows an occurrence added during the session with the interactive visibility, edited or not', () => {
     const root = new PropertyTree().getRoot();
     root.addPropertySet('items');
     const array = root.getPropertyArray('items')!;
@@ -90,7 +90,8 @@ describe('useSetChildShowErrors', () => {
     fresh.addString('name', '');
     rerender('all');
 
-    expect(result.current.childValidationVisibility.get(1)).toBe('none');
+    expect(result.current.childValidationVisibility.get(1)).toBe('interactive');
+    expect(result.current.childShowErrors.get(1)).toBe(false);
 
     fresh.setString('name', 0, 'value');
     rerender('all');
@@ -123,7 +124,7 @@ describe('useSetChildShowErrors', () => {
     rerender();
 
     expect(result.current.childValidationVisibility.get(1)).toBe('interactive');
-    expect(result.current.childValidationVisibility.get(2)).toBe('none');
+    expect(result.current.childValidationVisibility.get(2)).toBe('interactive');
     expect(result.current.childShowErrors.get(1)).toBe(false);
 
     freshOccurrencesKey = 1;
@@ -137,7 +138,27 @@ describe('useSetChildShowErrors', () => {
     root.addPropertySet('items');
     rerender();
 
-    expect(result.current.childValidationVisibility.get(3)).toBe('none');
+    expect(result.current.childValidationVisibility.get(3)).toBe('interactive');
+  });
+});
+
+describe('useSetChildShowErrors in a form that shows no errors yet', () => {
+  it('moves an occurrence to the interactive visibility on its first edit', () => {
+    const root = new PropertyTree().getRoot();
+    const existing = root.addPropertySet('items');
+    existing.addString('name', '');
+    const array = root.getPropertyArray('items')!;
+    const sets = () => array.getProperties().map((property) => property.getPropertySet()!);
+    const { result, rerender } = renderHook(() => useSetChildShowErrors(array, sets()), {
+      wrapper: ({ children }: { children?: ReactNode }) =>
+        createElement(ValidationVisibilityProvider, { visibility: 'none' }, children),
+    });
+    expect(result.current.childValidationVisibility.get(0)).toBe('none');
+
+    existing.setString('name', 0, 'value');
+    rerender();
+
+    expect(result.current.childValidationVisibility.get(0)).toBe('interactive');
   });
 });
 
