@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useServerErrors } from '../context/server-errors';
 import {
@@ -155,11 +155,38 @@ export function useSetServerErrors(propertySets: PropertySet[]): Map<number, boo
   }, [entries, propertySets]);
 }
 
-type OccurrenceInteraction = {
-  interacted: boolean;
-  /** Only an occurrence added during the session has its own; the rest follow the form's. */
-  validationVisibility?: ValidationVisibility;
+/** A value that starts over when the form's `freshOccurrencesKey` changes. */
+function useFreshRecords<T>(create: () => T): T {
+  const key = useOptionalFormRender()?.freshOccurrencesKey;
+  const held = useRef<{ key: string | number | undefined; records: T } | undefined>(undefined);
+  if (held.current === undefined || held.current.key !== key) {
+    held.current = { key, records: create() };
+  }
+  return held.current.records;
+}
+
+export type UseFreshlySelectedOptionsResult = {
+  isFresh: (name: string) => boolean;
+  mark: (name: string, fresh: boolean) => void;
 };
+
+/** The options of an occurrence checked during the session, until the form's key changes. */
+export function useFreshlySelectedOptions(): UseFreshlySelectedOptionsResult {
+  const names = useFreshRecords(() => new Set<string>());
+  const [, setTick] = useState(0);
+
+  const isFresh = useCallback((name: string) => names.has(name), [names]);
+  const mark = useCallback(
+    (name: string, fresh: boolean) => {
+      if (fresh) names.add(name);
+      else names.delete(name);
+      setTick((tick) => tick + 1);
+    },
+    [names],
+  );
+
+  return { isFresh, mark };
+}
 
 export type UseSetChildShowErrorsResult = {
   childValidationVisibility: Map<number, ValidationVisibility>;
@@ -181,9 +208,12 @@ export function effectiveOccurrenceVisibility(
 }
 
 /**
- * Per-occurrence error visibility: an occurrence added during the session shows nothing until
- * the user edits it, whatever the form-wide visibility says, since the form's setting is not
- * per occurrence — unless the form's `revealFreshOccurrences` lets `all` through.
+ * Per-occurrence error visibility: an occurrence added during the session shows the errors of the
+ * fields the user touched and no others, whatever the form-wide visibility says, since the form's
+ * setting is not per occurrence — unless the form's `revealFreshOccurrences` lets `all` through,
+ * or until its `freshOccurrencesKey` changes. Only such an occurrence has a visibility recorded;
+ * the rest follow the form's, except that one edited while the form shows `none` is `interactive`
+ * for as long as the form stays there.
  */
 export function useSetChildShowErrors(
   propertyArray: PropertyArray,
@@ -191,12 +221,12 @@ export function useSetChildShowErrors(
 ): UseSetChildShowErrorsResult {
   const validationVisibility = useValidationVisibility();
   const revealFresh = useOptionalFormRender()?.revealFreshOccurrences ?? false;
+  const recordedVisibility = useFreshRecords(
+    () => new WeakMap<PropertySet, ValidationVisibility>(),
+  );
+  const [editedWhileHidden] = useState(() => new WeakSet<PropertySet>());
   const [tick, setTick] = useState(0);
   const [setInteracted, setSetInteracted] = useState(false);
-  const occurrenceInteractions = useMemo(
-    () => new WeakMap<PropertySet, OccurrenceInteraction>(),
-    [],
-  );
 
   useEffect(() => {
     // Registers after `useSetPropertyArray` has seeded the minimum: the seed's synchronous adds
@@ -211,7 +241,9 @@ export function useSetChildShowErrors(
       }
       const set = property.getPropertySet();
       if (set === undefined) return;
-      occurrenceInteractions.set(set, { interacted: false, validationVisibility: 'none' });
+      // Not `none`: a field keeps its own record of what was touched, a blur included, and
+      // `none` would hide the error of a field that was touched without a change of its value.
+      recordedVisibility.set(set, 'interactive');
       setSetInteracted(true);
       setTick((t) => t + 1);
     };
@@ -231,9 +263,10 @@ export function useSetChildShowErrors(
         set = container.getParent();
       }
       if (set === undefined) return;
-      const recorded = occurrenceInteractions.get(set)?.validationVisibility;
-      const nextVisibility = (recorded ?? validationVisibility) === 'none' ? 'all' : recorded;
-      occurrenceInteractions.set(set, { interacted: true, validationVisibility: nextVisibility });
+      if (validationVisibility !== 'none' || recordedVisibility.has(set)) return;
+      if (editedWhileHidden.has(set)) return;
+      // Not a record of its own: once the form shows more than `none`, the occurrence follows it.
+      editedWhileHidden.add(set);
       setTick((t) => t + 1);
     };
 
@@ -243,28 +276,34 @@ export function useSetChildShowErrors(
       propertyArray.unPropertyAdded(addHandler);
       propertyArray.unPropertyValueChanged(valueChangedHandler);
     };
-  }, [propertyArray, validationVisibility, occurrenceInteractions]);
+  }, [propertyArray, validationVisibility, recordedVisibility, editedWhileHidden]);
 
   const childValidationVisibility = useMemo(() => {
     const map = new Map<number, ValidationVisibility>();
     propertySets.forEach((set, index) => {
-      const recorded =
-        occurrenceInteractions.get(set)?.validationVisibility ?? validationVisibility;
+      const followed =
+        validationVisibility === 'none' && editedWhileHidden.has(set)
+          ? 'interactive'
+          : validationVisibility;
+      const recorded = recordedVisibility.get(set) ?? followed;
       map.set(index, effectiveOccurrenceVisibility(validationVisibility, recorded, revealFresh));
     });
     return map;
-  }, [propertySets, tick, validationVisibility, revealFresh, occurrenceInteractions]);
+  }, [
+    propertySets,
+    tick,
+    validationVisibility,
+    revealFresh,
+    recordedVisibility,
+    editedWhileHidden,
+  ]);
 
+  // The header badge counts the fields the user has not reached yet, so it waits for `all`.
   const childShowErrors = useMemo(() => {
     const map = new Map<number, boolean>();
-    propertySets.forEach((set, index) => {
-      const interaction = occurrenceInteractions.get(set);
-      const recorded = interaction?.validationVisibility ?? validationVisibility;
-      const vv = effectiveOccurrenceVisibility(validationVisibility, recorded, revealFresh);
-      map.set(index, vv === 'all' || (vv === 'interactive' && interaction?.interacted === true));
-    });
+    childValidationVisibility.forEach((visibility, index) => map.set(index, visibility === 'all'));
     return map;
-  }, [propertySets, tick, validationVisibility, revealFresh, occurrenceInteractions]);
+  }, [childValidationVisibility]);
 
   return { childValidationVisibility, childShowErrors, setInteracted };
 }

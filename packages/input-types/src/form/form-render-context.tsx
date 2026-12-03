@@ -11,10 +11,18 @@ export type FormRenderContextValue = {
   notify?: (message: string) => void;
   /**
    * Whether a form-wide `all` visibility also reaches the occurrences added during the session.
-   * Off by default: an application that saves an invalid form lets a new occurrence stay quiet
-   * until it is edited. One that refuses to save turns it on, so the refusal shows its reasons.
+   * Off by default: an application that saves an invalid form lets a new occurrence show the
+   * errors of the touched fields only. One that refuses to save turns it on, so the refusal
+   * shows its reasons.
    */
   revealFreshOccurrences?: boolean;
+  /**
+   * A value the application changes to say that what was added so far is no longer fresh: those
+   * occurrences and checked options drop their own visibility and follow the form-wide one. An
+   * application that saves an invalid form changes it on a save and shows `all`, which reveals
+   * their errors too; what is added after the change is fresh again.
+   */
+  freshOccurrencesKey?: string | number;
 };
 
 const FormRenderContext = createContext<FormRenderContextValue | undefined>(undefined);
@@ -28,11 +36,12 @@ export const FormRenderProvider = ({
   applicationKey,
   notify,
   revealFreshOccurrences,
+  freshOccurrencesKey,
   children,
 }: FormRenderProviderProps): ReactElement => {
   const value = useMemo(
-    () => ({ enabled, applicationKey, notify, revealFreshOccurrences }),
-    [enabled, applicationKey, notify, revealFreshOccurrences],
+    () => ({ enabled, applicationKey, notify, revealFreshOccurrences, freshOccurrencesKey }),
+    [enabled, applicationKey, notify, revealFreshOccurrences, freshOccurrencesKey],
   );
   return <FormRenderContext.Provider value={value}>{children}</FormRenderContext.Provider>;
 };

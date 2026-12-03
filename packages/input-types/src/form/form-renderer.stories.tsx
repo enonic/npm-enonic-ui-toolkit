@@ -81,6 +81,70 @@ const articleForm: FormJson = [
     ],
   },
   {
+    formItemType: 'ItemSet',
+    name: 'references',
+    label: 'References',
+    helpText: 'Add one, type into a single field, then save',
+    occurrences: { minimum: 0, maximum: 5 },
+    items: [
+      {
+        formItemType: 'Input',
+        name: 'source',
+        label: 'Source',
+        inputType: 'TextLine',
+        occurrences: { minimum: 1, maximum: 1 },
+      },
+      {
+        formItemType: 'Input',
+        name: 'url',
+        label: 'URL',
+        inputType: 'TextLine',
+        occurrences: { minimum: 1, maximum: 1 },
+      },
+      {
+        formItemType: 'Input',
+        name: 'publisher',
+        label: 'Publisher',
+        inputType: 'TextLine',
+        occurrences: { minimum: 1, maximum: 1 },
+      },
+      {
+        formItemType: 'Input',
+        name: 'code',
+        label: 'Code',
+        helpText: 'Capital letters only',
+        inputType: 'TextLine',
+        occurrences: { minimum: 0, maximum: 1 },
+        config: { regexp: [{ value: '^[A-Z]+$' }] },
+      },
+    ],
+  },
+  {
+    formItemType: 'OptionSet',
+    name: 'channels',
+    label: 'Channels',
+    helpText: 'Add one, check an option and uncheck it',
+    occurrences: { minimum: 0, maximum: 3 },
+    selection: { minimum: 1, maximum: 2 },
+    options: [
+      { name: 'email', label: 'Email' },
+      { name: 'push', label: 'Push notification' },
+      {
+        name: 'feed',
+        label: 'Feed',
+        items: [
+          {
+            formItemType: 'Input',
+            name: 'feedUrl',
+            label: 'Feed URL',
+            inputType: 'TextLine',
+            occurrences: { minimum: 1, maximum: 1 },
+          },
+        ],
+      },
+    ],
+  },
+  {
     formItemType: 'OptionSet',
     name: 'media',
     label: 'Media',
@@ -163,6 +227,7 @@ const Demo = ({
   const [json, setJson] = useState('');
   const [entries, setEntries] = useState(serverErrors);
   const [valid, setValid] = useState<boolean | undefined>(undefined);
+  const [saves, setSaves] = useState(0);
 
   return (
     <ServerErrorsProvider
@@ -170,10 +235,16 @@ const Demo = ({
       clear={(path) => setEntries((prev) => prev.filter((e) => e.path !== path))}
       clearField={(path) => setEntries((prev) => prev.filter((e) => !e.path.startsWith(path)))}
     >
-      <ValidationVisibilityProvider visibility={visibility}>
+      <ValidationVisibilityProvider visibility={saves > 0 ? 'all' : visibility}>
         <div className="flex w-160 flex-col gap-6 p-4" data-form-panel>
-          <FormRenderer form={form} propertySet={tree.getRoot()} {...props} />
+          <FormRenderer
+            form={form}
+            propertySet={tree.getRoot()}
+            freshOccurrencesKey={saves}
+            {...props}
+          />
           <div className="flex items-center gap-2">
+            <Button label="Save" onClick={() => setSaves((count) => count + 1)} />
             <Button
               label="Validate and show data"
               onClick={() => {
@@ -230,6 +301,18 @@ export const WithServerErrors: Story = {
     visibility: 'all',
     serverErrors: [{ path: 'title', message: 'A title like this exists already' }],
   },
+};
+
+/**
+ * What an application that saves an invalid form does on a save: it shows `all` and changes
+ * `freshOccurrencesKey`. A reference or a channel added before the save then shows the errors of
+ * the fields that were never touched; one added after it is quiet again. Before the save a new
+ * occurrence shows the errors of what was touched only: a required input that was left empty, a
+ * code typed in lower case, a channel whose only option was checked and unchecked.
+ */
+export const ErrorsAfterSave: Story = {
+  name: 'Features / Errors after a save',
+  args: { visibility: 'all' },
 };
 
 export const WithNotify: Story = {

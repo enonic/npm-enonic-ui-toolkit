@@ -16,7 +16,7 @@ import type { PropertySet } from '../data';
 import type { FormOptionSet } from '../schema';
 import { FormItemRenderer } from './form-item-renderer';
 import { isLockedSingleOccurrence, useOptionSetSelection } from './option-set-selection';
-import { useOptionSetMultiselectionError } from './set-errors';
+import { useFreshlySelectedOptions, useOptionSetMultiselectionError } from './set-errors';
 
 const OPTION_SET_OCCURRENCE_BODY_NAME = 'OptionSetOccurrenceBody';
 
@@ -120,20 +120,15 @@ const CheckboxBody = ({
     multiselection.getMaximum() > 0 && selectedNames.length >= multiselection.getMaximum();
 
   // An option checked this session starts its items in interactive mode: errors after a touch.
-  const [freshlySelected, setFreshlySelected] = useState<Set<string>>(() => new Set());
+  const freshlySelected = useFreshlySelectedOptions();
   const parentVisibility = useValidationVisibility();
 
   const handleToggle = useCallback(
     (name: string) => {
-      setFreshlySelected((prev) => {
-        const next = new Set(prev);
-        if (selectedNames.includes(name)) next.delete(name);
-        else next.add(name);
-        return next;
-      });
+      freshlySelected.mark(name, !selectedNames.includes(name));
       onToggle(name);
     },
-    [selectedNames, onToggle],
+    [freshlySelected, selectedNames, onToggle],
   );
 
   return (
@@ -143,7 +138,9 @@ const CheckboxBody = ({
         const checked = selectedNames.includes(optionName);
         const formItems = option.getFormItems();
         const optionDataSet = occurrence.getPropertyArray(optionName)?.getSet(0);
-        const optionVisibility = freshlySelected.has(optionName) ? 'interactive' : parentVisibility;
+        const optionVisibility = freshlySelected.isFresh(optionName)
+          ? 'interactive'
+          : parentVisibility;
         return (
           <div className="flex flex-col gap-7.5" key={optionName}>
             <Checkbox
