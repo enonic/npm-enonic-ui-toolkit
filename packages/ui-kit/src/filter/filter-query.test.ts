@@ -2,13 +2,18 @@ import { describe, expect, it } from 'vitest';
 
 import {
   fieldTerm,
+  groupKey,
   isFieldTerm,
+  sameQuery,
   sameTerm,
+  termGroups,
   termKey,
   textOf,
   textTerm,
   toggledTerm,
   valuesOf,
+  withFieldValues,
+  withoutField,
   withoutTerm,
   withTerm,
   type FilterQuery,
@@ -127,5 +132,67 @@ describe('withoutTerm', () => {
 
   it('ignores an index the query has no term at', () => {
     expect(withoutTerm(query, 9)).toEqual(query);
+  });
+});
+
+describe('withoutField', () => {
+  it('takes out every value of a field and nothing else', () => {
+    expect(withoutField(query, 'idProvider')).toEqual([alice, custom, ward]);
+  });
+});
+
+describe('withFieldValues', () => {
+  const guests = fieldTerm('idProvider', 'guests');
+
+  it('puts the values together where the first one stood', () => {
+    expect(withFieldValues(query, 'idProvider', ['entraid', 'guests'])).toEqual([
+      entra,
+      guests,
+      alice,
+      custom,
+      ward,
+    ]);
+  });
+
+  it('adds a field the query did not hold at the end', () => {
+    expect(withFieldValues([alice], 'idProvider', ['ldap'])).toEqual([alice, ldap]);
+  });
+
+  it('takes the field out for no values', () => {
+    expect(withFieldValues(query, 'idProvider', [])).toEqual([alice, custom, ward]);
+    expect(withFieldValues([alice], 'idProvider', [])).toEqual([alice]);
+  });
+
+  it('holds a value given twice once', () => {
+    expect(withFieldValues([], 'idProvider', ['ldap', 'ldap'])).toEqual([ldap]);
+  });
+});
+
+describe('termGroups', () => {
+  it('gathers the values of a field where the first one stands, and leaves text on its own', () => {
+    expect(termGroups(query)).toEqual([
+      { kind: 'field', field: 'idProvider', values: ['ldap', 'entraid'] },
+      { kind: 'text', term: alice },
+      { kind: 'field', field: 'scope', values: ['custom'] },
+      { kind: 'text', term: ward },
+    ]);
+  });
+
+  it('keys a field by its id alone, so the tag survives a change of its values', () => {
+    const [before] = termGroups([ldap]);
+    const [after] = termGroups([ldap, entra]);
+
+    expect(before === undefined || after === undefined).toBe(false);
+    if (before !== undefined && after !== undefined) {
+      expect(groupKey(before)).toBe(groupKey(after));
+    }
+  });
+});
+
+describe('sameQuery', () => {
+  it('compares the terms in order', () => {
+    expect(sameQuery([ldap, alice], [fieldTerm('idProvider', 'ldap'), alice])).toBe(true);
+    expect(sameQuery([ldap, alice], [alice, ldap])).toBe(false);
+    expect(sameQuery([ldap], [ldap, alice])).toBe(false);
   });
 });
