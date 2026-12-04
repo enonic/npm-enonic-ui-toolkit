@@ -5,7 +5,11 @@ import { type Value, ValueTypes } from '../data';
 import type { NumberConfig } from '../descriptor/input-type-config';
 import { useInputTypesPhrases } from '../i18n/use-phrases';
 import type { InputTypeComponentProps } from '../types';
-import { getInputAccessibleName, handleMobileCompletionKeyDown } from '../utils/accessibility';
+import {
+  getInputAriaRequired,
+  getInputAccessibleName,
+  handleMobileCompletionKeyDown,
+} from '../utils/accessibility';
 import { displayValue } from '../utils/display-value';
 import { getFirstError } from '../utils/validation';
 
@@ -54,6 +58,7 @@ export const LongInput = ({
       data-component={LONG_INPUT_NAME}
       data-mobile-focus-target
       aria-label={getInputAccessibleName(input, index)}
+      aria-required={getInputAriaRequired(input, index)}
       type="number"
       step={1}
       value={display}

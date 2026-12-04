@@ -48,7 +48,7 @@ export default defineConfig({
     // external, `react` resolves through Node to preact/compat's CommonJS build, which has no named
     // exports; transformed by Vite it resolves through the aliases above to the ESM build.
     server: {
-      deps: { inline: ['@enonic/ui'] },
+      deps: { inline: ['@enonic/ui', '@radix-ui/react-slot', '@radix-ui/react-compose-refs'] },
     },
   },
 

@@ -563,7 +563,7 @@ export const InputFieldResolved = ({
       const allErrors: ValidationResult[] =
         occurrenceError === undefined ? fieldErrors : [...fieldErrors, occurrenceError];
       return (
-        <div data-component={INPUT_FIELD_NAME}>
+        <div data-component={INPUT_FIELD_NAME} className="group/field">
           <Component
             value={state.values[0] ?? descriptor.getValueType().newNullValue()}
             rawValue={state.rawValues[0]}
@@ -595,7 +595,7 @@ export const InputFieldResolved = ({
       const occurrenceError =
         visibility === 'all' ? getOccurrenceError(occurrences, filteredValidation) : undefined;
       return (
-        <div data-component={INPUT_FIELD_NAME} className="flex flex-col">
+        <div data-component={INPUT_FIELD_NAME} className="group/field flex flex-col">
           <InputLabel className="mb-2" input={input} />
           <Component
             occurrenceIds={state.ids}
@@ -621,7 +621,7 @@ export const InputFieldResolved = ({
       // A fresh set per render: the keys live in a ref, so the prop reflects acquire and release.
       const processingOccurrenceIds = new Set(processingTokensRef.current.keys());
       return (
-        <div data-component={INPUT_FIELD_NAME}>
+        <div data-component={INPUT_FIELD_NAME} className="group/field">
           <OccurrenceList.Root
             Component={Component}
             state={filteredState}
