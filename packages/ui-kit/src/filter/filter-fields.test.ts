@@ -7,6 +7,7 @@ import {
   matchingFields,
   matchingValues,
   orderedValues,
+  groupLabel,
   termLabel,
   type FilterField,
   type FilterValue,
@@ -189,6 +190,29 @@ describe('termLabel', () => {
       value: 'gone',
     });
     expect(termLabel({ kind: 'field', field: 'status', value: 'on' }, fields)).toEqual({
+      field: 'status',
+      value: 'on',
+    });
+  });
+});
+
+describe('groupLabel', () => {
+  it('shows a text term as it was typed', () => {
+    expect(
+      groupLabel({ kind: 'text', term: { kind: 'text', text: 'alice' } }, fields, ', '),
+    ).toEqual({
+      value: 'alice',
+    });
+  });
+
+  it('names the field once and joins the labels of its values', () => {
+    expect(
+      groupLabel({ kind: 'field', field: 'idProvider', values: ['ldap', 'gone'] }, fields, ', '),
+    ).toEqual({ field: 'ID provider', value: 'Company directory, gone' });
+  });
+
+  it('falls back to the id of a field no longer offered', () => {
+    expect(groupLabel({ kind: 'field', field: 'status', values: ['on'] }, fields, ', ')).toEqual({
       field: 'status',
       value: 'on',
     });

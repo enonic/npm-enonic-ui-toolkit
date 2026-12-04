@@ -10,6 +10,11 @@ export type FilterTerm = FieldTerm | TextTerm;
 /** What a list is narrowed by, in the order the terms were added. */
 export type FilterQuery = readonly FilterTerm[];
 
+/** The terms one tag stands for: a text term on its own, or every value the query holds for a field. */
+export type TermGroup =
+  | { kind: 'text'; term: TextTerm }
+  | { kind: 'field'; field: string; values: readonly string[] };
+
 export const EMPTY_FILTER: FilterQuery = [];
 
 export function fieldTerm(field: string, value: string): FieldTerm {
@@ -78,4 +83,65 @@ export function withoutTerm(query: FilterQuery, index: number): FilterQuery {
 export function toggledTerm(query: FilterQuery, term: FilterTerm): FilterQuery {
   const held = query.some((candidate) => sameTerm(candidate, term));
   return held ? query.filter((candidate) => !sameTerm(candidate, term)) : [...query, term];
+}
+
+/** The query with every value of a field taken out. */
+export function withoutField(query: FilterQuery, field: string): FilterQuery {
+  return query.filter((term) => isTextTerm(term) || term.field !== field);
+}
+
+/**
+ * The query with a field's values replaced by the given ones, standing together where its first
+ * value stood, or at the end for a field the query did not hold. No values takes the field out.
+ */
+export function withFieldValues(
+  query: FilterQuery,
+  field: string,
+  values: readonly string[],
+): FilterQuery {
+  const first = query.findIndex((term) => isFieldTerm(term) && term.field === field);
+  const terms = [...new Set(values)].map((value) => fieldTerm(field, value));
+  if (first === -1) {
+    return terms.length === 0 ? query : [...query, ...terms];
+  }
+
+  return [
+    ...withoutField(query.slice(0, first), field),
+    ...terms,
+    ...withoutField(query.slice(first), field),
+  ];
+}
+
+/**
+ * The terms as the tags show them: the values of one field under one tag, where the first of them
+ * stands, and every text term on its own.
+ */
+export function termGroups(query: FilterQuery): TermGroup[] {
+  const groups: TermGroup[] = [];
+  const seen = new Set<string>();
+  for (const term of query) {
+    if (isTextTerm(term)) {
+      groups.push({ kind: 'text', term });
+    } else if (!seen.has(term.field)) {
+      seen.add(term.field);
+      groups.push({ kind: 'field', field: term.field, values: [...valuesOf(query, term.field)] });
+    }
+  }
+  return groups;
+}
+
+/** A key that tells the tags apart, stable while a field's values change. */
+export function groupKey(group: TermGroup): string {
+  return group.kind === 'text' ? termKey(group.term) : JSON.stringify([group.kind, group.field]);
+}
+
+/** Whether two queries hold the same terms in the same order. */
+export function sameQuery(a: FilterQuery, b: FilterQuery): boolean {
+  return (
+    a.length === b.length &&
+    a.every((term, index) => {
+      const other = b[index];
+      return other !== undefined && sameTerm(term, other);
+    })
+  );
 }

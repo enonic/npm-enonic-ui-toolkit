@@ -2,6 +2,7 @@ import {
   Button,
   cn,
   Combobox,
+  FilledSquareCheck,
   IconButton,
   Listbox,
   Tag,
@@ -10,14 +11,17 @@ import {
   useControlledState,
   usePhrases,
 } from '@enonic/ui';
-import { Check, ListFilter, X } from 'lucide-react';
+import { Check, Square, X } from 'lucide-react';
 import {
   forwardRef,
   type KeyboardEvent,
   type PointerEvent,
   type ReactElement,
   type Ref,
+  useEffect,
   useId,
+  useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -25,26 +29,28 @@ import {
 import {
   fieldTyped,
   groupedValues,
+  groupLabel,
   isOffered,
   matchingFields,
   matchingValues,
-  termLabel,
   type FilterField,
   type FilterValue,
 } from './filter-fields';
 import { filterInputPhrases } from './filter-input.phrases';
 import {
   EMPTY_FILTER,
-  fieldTerm,
-  isFieldTerm,
-  termKey,
+  groupKey,
+  sameQuery,
+  sameTerm,
+  termGroups,
   textTerm,
-  toggledTerm,
   valuesOf,
-  withoutTerm,
+  withFieldValues,
+  withoutField,
   withTerm,
   type FilterQuery,
-  type FilterTerm,
+  type TermGroup,
+  type TextTerm,
 } from './filter-query';
 
 export type FilterInputProps = {
@@ -56,6 +62,12 @@ export type FilterInputProps = {
   onChange?: (query: FilterQuery) => void;
   /** What the empty input invites, named for the list: `Search users`. Defaults to the kit's "Search". */
   placeholder?: string;
+  /**
+   * The typed text narrows the list without Enter: once the typing pauses, the query carries it as
+   * its last text term, replaced as the text changes and gone when it is deleted. `true` waits
+   * 300 ms, a number that many. Enter still turns the text into a tag.
+   */
+  autoSearch?: boolean | number;
   disabled?: boolean;
   /** The tags are the whole content: no input, no crosses, no clearing. */
   readOnly?: boolean;
@@ -71,13 +83,18 @@ const FILTER_INPUT_NAME = 'FilterInput';
 const FIELD_OPTION = 'field:';
 const VALUE_OPTION = 'value:';
 
+const AUTO_SEARCH_DELAY = 300;
+const NO_SELECTION: readonly string[] = [];
+
 /**
- * The filter of a list: values of predefined fields combined with free text, every term a
- * tag. The dropdown opens on a click, a keystroke or an arrow — not on focus, so the focus the
- * library returns to the input on Escape does not reopen it. The fields come first; picking one, or
- * typing its label and a colon, opens its values with their hit counts; picking a value closes the
- * list and returns the focus to the input. Enter picks the highlighted option, or adds typed text as
- * a tag when no field is entered. The ref is the text input's.
+ * The filter of a list: values of predefined fields combined with free text, a tag for every text
+ * term and one for every field, its values listed in it. The dropdown opens on a click, a keystroke
+ * or an arrow — not on focus, so the focus the library returns to the input on Escape does not
+ * reopen it. The fields come first; picking one, typing its label and a colon, or clicking its tag
+ * opens its values with their hit counts. A field that takes several values ticks them and narrows
+ * nothing until they are applied — Enter or the Apply button; a single-choice field takes the value
+ * picked. Enter in the input applies what is ticked, takes the value named by typing when nothing
+ * is, or adds typed text as a tag when no field is entered. The ref is the text input's.
  */
 const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
   (
@@ -87,6 +104,7 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
       defaultValue = EMPTY_FILTER,
       onChange: onValueChange,
       placeholder: ownPlaceholder,
+      autoSearch = false,
       disabled = false,
       readOnly = false,
       error = false,
@@ -97,7 +115,9 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
   ): ReactElement => {
     const inputRef = useRef<HTMLInputElement>(null);
     const composedRef = useComposedRefs(ref, inputRef);
-    const removeRefs = useRef<(HTMLButtonElement | null)[]>([]);
+    const stopRefs = useRef(new Map<string, HTMLElement>());
+    const tagRefs = useRef(new Map<string, HTMLElement>());
+    const controlRef = useRef<HTMLDivElement>(null);
     const pickedRef = useRef(false);
     const headingId = useId();
     const [value, onChange] = useControlledState(controlledValue, defaultValue, onValueChange);
@@ -106,6 +126,9 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
     const [fieldId, setFieldId] = useState<string>();
     const [activeOption, setActiveOption] = useState<string | null>(null);
     const [announcement, setAnnouncement] = useState({ text: '', key: 0 });
+    const [draft, setDraft] = useState<TextTerm>();
+    const [fromTag, setFromTag] = useState(false);
+    const [focusList, setFocusList] = useState(false);
 
     const t = usePhrases(filterInputPhrases);
     const filterLabel = t('enonic.uiKit.filterInput.label');
@@ -115,14 +138,26 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
     const clearedLabel = t('enonic.uiKit.filterInput.cleared');
     const noMatchesLabel = t('enonic.uiKit.filterInput.noMatches');
     const loadingLabel = t('enonic.uiKit.filterInput.loading');
+    const applyLabel = t('enonic.uiKit.filterInput.apply');
+    const separator = t('enonic.uiKit.filterInput.valueSeparator');
+
+    // The text auto-search put into the query is the input's, not a tag: the tags and every
+    // operation on them read the query without it, and it is put back on the way out.
+    const held =
+      draft !== undefined && value.some((term) => sameTerm(term, draft)) ? draft : undefined;
+    const committed = held === undefined ? value : value.filter((term) => !sameTerm(term, held));
+    const tags = termGroups(committed);
+    const searchDelay =
+      autoSearch === false ? undefined : autoSearch === true ? AUTO_SEARCH_DELAY : autoSearch;
 
     const field = fields.find(({ id }) => id === fieldId);
+    const staged = field !== undefined && field.multiple !== false;
     const stage = field === undefined ? 'fields' : 'values';
     const offeredFields = field === undefined ? matchingFields(fields, text) : [];
     const offeredGroups =
       field === undefined ? [] : groupedValues(matchingValues(field.values, text));
     const offeredValues = offeredGroups.flatMap(({ values }) => values);
-    const picked = field === undefined ? undefined : valuesOf(value, field.id);
+    const picked = field === undefined ? undefined : valuesOf(committed, field.id);
     // The values stage always has something to say — a value, "no matches", the field's notice.
     const shown = !readOnly && open && (stage === 'values' || offeredFields.length > 0);
     const inert = disabled || readOnly;
@@ -150,12 +185,63 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
       `${label}:`,
     ];
 
-    const nameOf = (term: FilterTerm): string => {
-      const { field: fieldName, value: valueName } = termLabel(term, fields);
+    // ! Memoized: the library takes a new array for a new selection and drops what was ticked.
+    const selection = useMemo(
+      () =>
+        staged && fieldId !== undefined
+          ? [...valuesOf(value, fieldId)].map((id) => `${VALUE_OPTION}${id}`)
+          : NO_SELECTION,
+      [staged, fieldId, value],
+    );
+
+    const nameOf = (group: TermGroup): string => {
+      const { field: fieldName, value: valueName } = groupLabel(group, fields, separator);
       return fieldName === undefined
         ? valueName
         : t('enonic.uiKit.filterInput.term', fieldName, valueName);
     };
+
+    const valuesGroup = (owner: FilterField, values: readonly string[]): TermGroup => ({
+      kind: 'field',
+      field: owner.id,
+      values,
+    });
+
+    // The committed terms, with the input's own text put back behind them.
+    const emit = (terms: FilterQuery): void => {
+      onChange(held === undefined ? terms : withTerm(terms, held));
+    };
+
+    useEffect(() => {
+      if (searchDelay === undefined) {
+        return undefined;
+      }
+
+      // The query came back without the text it was given: it was reset from outside.
+      if (draft !== undefined && held === undefined) {
+        setDraft(undefined);
+        if (fieldId === undefined) {
+          setText('');
+        }
+        return undefined;
+      }
+
+      const typed = fieldId === undefined ? textTerm(text) : undefined;
+      const live =
+        typed !== undefined && !committed.some((term) => sameTerm(term, typed)) ? typed : undefined;
+      if (live?.text === held?.text) {
+        return undefined;
+      }
+
+      const timer = setTimeout(
+        () => {
+          setDraft(live);
+          onChange(live === undefined ? committed : [...committed, live]);
+        },
+        live === undefined ? 0 : searchDelay,
+      );
+      return () => clearTimeout(timer);
+    }, [text, value, draft, fieldId, searchDelay]);
 
     const focusInput = (): void => {
       inputRef.current?.focus();
@@ -172,6 +258,7 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
 
     const enterField = (next: FilterField | undefined, typed = ''): void => {
       setFieldId(next?.id);
+      setFromTag(false);
       setText(typed);
       if (next !== undefined) {
         setActiveOption(null);
@@ -179,48 +266,66 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
       }
     };
 
-    const add = (term: FilterTerm): void => {
-      const next = withTerm(value, term);
-      if (next === value) {
+    // The typed text becomes a tag, and stops being the input's.
+    const addText = (term: TextTerm): void => {
+      setDraft(undefined);
+      const next = withTerm(committed, term);
+      if (next === committed) {
         return;
       }
 
       onChange(next);
-      announce(t('enonic.uiKit.filterInput.added', nameOf(term)));
+      announce(t('enonic.uiKit.filterInput.added', term.text));
     };
 
     const remove = (index: number): void => {
-      const term = value[index];
-      if (term === undefined) {
+      const group = tags[index];
+      if (group === undefined) {
         return;
       }
 
-      onChange(withoutTerm(value, index));
-      announce(t('enonic.uiKit.filterInput.removed', nameOf(term)));
+      emit(
+        group.kind === 'text'
+          ? committed.filter((term) => !sameTerm(term, group.term))
+          : withoutField(committed, group.field),
+      );
+      announce(t('enonic.uiKit.filterInput.removed', nameOf(group)));
     };
 
-    // A value already picked is picked again to take it back, the way the tag's own cross does; a
-    // single-choice field swaps its value. Either way the pick leaves the field and closes the list.
+    // The entered field's values become these, said as what happened to the field as a whole.
+    const applyValues = (ids: readonly string[]): void => {
+      if (field === undefined) {
+        return;
+      }
+
+      const next = withFieldValues(committed, field.id, ids);
+      if (sameQuery(next, committed)) {
+        return;
+      }
+
+      const before = nameOf(valuesGroup(field, [...(picked ?? [])]));
+      const after = nameOf(valuesGroup(field, ids));
+      emit(next);
+      announce(
+        picked === undefined || picked.size === 0
+          ? t('enonic.uiKit.filterInput.added', after)
+          : ids.length === 0
+            ? t('enonic.uiKit.filterInput.removed', before)
+            : t('enonic.uiKit.filterInput.replaced', before, after),
+      );
+    };
+
+    // One value taken at once, with nothing to apply: a single-choice field swaps its value, and
+    // Enter in the input takes the one named by typing. A value the field already holds stays — a
+    // single choice is a radio button, and the tag's cross is what takes it back. Either way the
+    // pick leaves the field and closes the list.
     const pickValue = (candidate: FilterValue): void => {
       if (field === undefined) {
         return;
       }
 
-      const term = fieldTerm(field.id, candidate.id);
-      if (picked?.has(candidate.id) === true) {
-        onChange(toggledTerm(value, term));
-        announce(t('enonic.uiKit.filterInput.removed', nameOf(term)));
-      } else if (field.multiple === false) {
-        const ofField = (held: FilterTerm): boolean => isFieldTerm(held) && held.field === field.id;
-        const previous = value.find(ofField);
-        if (previous === undefined) {
-          add(term);
-        } else {
-          onChange([...value.filter((held) => !ofField(held)), term]);
-          announce(t('enonic.uiKit.filterInput.replaced', nameOf(previous), nameOf(term)));
-        }
-      } else {
-        add(term);
+      if (picked?.has(candidate.id) !== true) {
+        applyValues(field.multiple === false ? [candidate.id] : [...(picked ?? []), candidate.id]);
       }
       setActiveOption(null);
       enterField(undefined);
@@ -239,7 +344,14 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
       openList();
     };
 
-    const handlePick = ([id]: readonly string[]): void => {
+    const handlePick = (ids: readonly string[]): void => {
+      // Staged, the library hands over everything ticked, once, on Apply; it closes the list itself.
+      if (staged) {
+        applyValues(ids.map((id) => id.slice(VALUE_OPTION.length)));
+        return;
+      }
+
+      const [id] = ids;
       if (id === undefined) {
         return;
       }
@@ -247,6 +359,7 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
       if (id.startsWith(FIELD_OPTION)) {
         pickedRef.current = true;
         enterField(fields.find((candidate) => candidate.id === id.slice(FIELD_OPTION.length)));
+        setFocusList(true);
       } else if (field !== undefined) {
         const candidate = field.values.find(
           ({ id: valueId }) => valueId === id.slice(VALUE_OPTION.length),
@@ -277,10 +390,11 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
       setOpen(next);
     };
 
-    // Enter toggles the highlighted option while the list is open — the same option Enter on the
-    // focused item toggles — or enters the highlighted field. Typed text with no field entered is a
-    // search term. With nothing highlighted the stage stays — the "no matches" row says why — and a
-    // closed list opens.
+    // Enter in the input with nothing ticked to apply. In a field it is what it is in the list —
+    // done — except that typing names a value: in the input Space types, so there is no other key
+    // to tick with. With no field entered it enters the highlighted field, or typed text becomes a
+    // search term, and the list closes: a term is taken, not a field asked for. Typed text that
+    // matches nothing keeps the stage — the "no matches" row says why — and a closed list opens.
     const handleEnter = (listOpen: boolean): void => {
       if (field !== undefined) {
         if (!listOpen) {
@@ -289,16 +403,29 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
         }
 
         const candidate = offeredValues.find(({ id }) => `${VALUE_OPTION}${id}` === highlighted);
-        if (candidate !== undefined) {
+        const held = candidate !== undefined && picked?.has(candidate.id) === true;
+        const named = text.trim().length > 0;
+        if (named && candidate === undefined) {
+          return;
+        }
+
+        // Ticks are applied, not picked: with none to apply Enter is done with the field, unless
+        // the value was named by typing. A single-choice field takes the highlighted value. Either
+        // way a value the field already holds is left alone, not taken back.
+        if (candidate !== undefined && !held && (named || !staged)) {
           pickValue(candidate);
+        } else {
+          enterField(undefined);
+          setOpen(false);
         }
         return;
       }
 
       const term = textTerm(text);
       if (term !== undefined) {
-        add(term);
+        addText(term);
         setText('');
+        setOpen(false);
         return;
       }
 
@@ -310,11 +437,20 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
       }
     };
 
+    // Where a pick is taken at once Enter is the one key that picks: Space, which the listbox would
+    // take for the same, is kept for the lists it ticks in.
+    const handlePickKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
+      if (event.key === ' ') {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+
     const handleBackspace = (): void => {
       if (field !== undefined) {
         enterField(undefined);
-      } else if (value.length > 0) {
-        remove(value.length - 1);
+      } else if (tags.length > 0) {
+        remove(tags.length - 1);
       }
     };
 
@@ -327,40 +463,89 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
       return true;
     };
 
-    // The tags are one tab stop with the input: arrows walk the crosses, Backspace or Delete on a
-    // cross takes its tag back and the focus moves one tag left, or home to the input.
-    const focusTag = (index: number): boolean => {
-      const cross = removeRefs.current[index];
-      if (cross === null || cross === undefined) {
+    // The tags are one tab stop with the input, walked the way the tag input's are: arrows stop on
+    // a field tag's label, where Enter or Space opens its values, then on its cross, where Enter,
+    // Space, Backspace or Delete takes the tag back; a tag with nothing to open has the cross alone.
+    // Unlike there, ArrowDown is not a step right: a field's tag has a list under it, and the key
+    // opens it, from the label or the cross.
+    const ownerOf = (group: TermGroup): FilterField | undefined =>
+      inert || group.kind === 'text' ? undefined : fields.find(({ id }) => id === group.field);
+
+    const stops = tags.flatMap((group, index) =>
+      ownerOf(group) === undefined ? [`remove:${index}`] : [`label:${index}`, `remove:${index}`],
+    );
+
+    const registerStop =
+      (stop: string) =>
+      (node: HTMLElement | null): void => {
+        if (node === null) {
+          stopRefs.current.delete(stop);
+        } else {
+          stopRefs.current.set(stop, node);
+        }
+      };
+
+    const focusStop = (stop: string | undefined): boolean => {
+      const node = stop === undefined ? undefined : stopRefs.current.get(stop);
+      if (node === undefined) {
         return false;
       }
 
-      cross.focus();
+      node.focus();
       return true;
     };
 
-    const handleArrowLeft = (): boolean => focusTag(value.length - 1);
+    const handleArrowLeft = (): boolean => focusStop(stops[stops.length - 1]);
 
-    const handleTagKeyDown = (index: number) => (event: KeyboardEvent<HTMLButtonElement>) => {
-      if (event.key === 'ArrowLeft') {
-        event.preventDefault();
-        focusTag(index - 1);
-      } else if (event.key === 'ArrowRight') {
-        event.preventDefault();
-        if (!focusTag(index + 1)) {
-          focusInput();
-        }
-      } else if (event.key === 'Backspace' || event.key === 'Delete') {
-        event.preventDefault();
-        remove(index);
-        if (!focusTag(index - 1)) {
-          focusInput();
-        }
-      } else if (event.key === 'Escape') {
-        event.preventDefault();
-        focusInput();
-      }
+    // A field opened from its tag lists its values under the tag, not under the caret.
+    // Values opened from a tag, or from a field picked in the list, are worked in the list: only a
+    // field named by typing keeps the focus in the input.
+    const editField = (owner: FilterField): void => {
+      enterField(owner);
+      setFromTag(true);
+      setFocusList(true);
     };
+
+    const anchoredTag = fromTag && fieldId !== undefined ? fieldId : undefined;
+    const popupTarget = (): HTMLElement | null =>
+      (anchoredTag === undefined ? undefined : tagRefs.current.get(anchoredTag)) ??
+      controlRef.current;
+
+    const handleStopKeyDown =
+      (stop: string, index: number) =>
+      (event: KeyboardEvent<HTMLButtonElement>): void => {
+        if (event.altKey || event.ctrlKey || event.metaKey) {
+          return;
+        }
+
+        const at = stops.indexOf(stop);
+        const group = tags[index];
+        const owner = group === undefined ? undefined : ownerOf(group);
+        if (event.key === 'ArrowLeft') {
+          event.preventDefault();
+          focusStop(stops[at - 1]);
+        } else if (event.key === 'ArrowRight') {
+          event.preventDefault();
+          if (!focusStop(stops[at + 1])) {
+            focusInput();
+          }
+        } else if (event.key === 'ArrowDown' && owner !== undefined) {
+          event.preventDefault();
+          editField(owner);
+        } else if (event.key === 'Escape') {
+          event.preventDefault();
+          focusInput();
+        } else if (
+          stop.startsWith('remove:') &&
+          (event.key === 'Backspace' || event.key === 'Delete')
+        ) {
+          event.preventDefault();
+          remove(index);
+          if (!focusStop(`remove:${index - 1}`)) {
+            focusInput();
+          }
+        }
+      };
 
     // A click on the box's own padding is a click on the field: the input takes the focus the body
     // would otherwise get, and the list opens.
@@ -375,6 +560,7 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
     };
 
     const clear = (): void => {
+      setDraft(undefined);
       if (value.length > 0) {
         onChange([]);
       }
@@ -389,7 +575,8 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
         onOpenChange={handleOpenChange}
         value={text}
         onChange={handleTextChange}
-        selection={[]}
+        selectionMode={staged ? 'staged' : 'single'}
+        selection={selection}
         onSelectionChange={handlePick}
         active={highlighted}
         setActive={setActiveOption}
@@ -398,13 +585,13 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
         error={error}
       >
         {/*
-          ! The box is the Content, not the Control: the library anchors its popup to the Control and
-          ! gives it the Control's width, so the Control is the input alone — the popup then opens under
-          ! the caret, after the tags, and takes the width of what it lists. The border, hover and focus
-          ! ring the Control would have drawn move out here, to the box the user sees as the field.
+          ! The box is the Content and there is no `Combobox.Control`: the library anchors its popup to
+          ! the Control and gives it the Control's width, and here the anchor is `FilterAnchor` — the
+          ! part of the box the popup belongs under, the input or a tag. The border, hover and focus
+          ! ring the Control would have drawn are the box's, the one the user sees as the field.
           ! `data-click-outside-ignore` makes the whole box "inside" for the library's outside-click
-          ! check, which otherwise knows only the Control: a click on a tag's cross or the Filter button
-          ! would close the list and drop the field.
+          ! check, which otherwise knows only the anchor: a click on a tag or its cross would close
+          ! the list and drop the field.
         */}
         <Combobox.Content
           data-component={componentName}
@@ -421,60 +608,91 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
             className,
           )}
         >
-          <Button
-            variant="text"
-            size="sm"
-            startIcon={ListFilter}
-            label={filterLabel}
-            disabled={inert}
-            onClick={() => {
-              focusInput();
-              openList();
-            }}
-            className="shrink-0"
+          <FilterAnchor target={popupTarget} />
+          <FilterListFocus
+            pending={focusList && shown && stage === 'values'}
+            onDone={() => setFocusList(false)}
           />
 
-          {/* Only this middle wraps; the button and the cross stay on the first line, at the edges. */}
-          <div className="flex min-h-9 min-w-0 flex-1 flex-wrap content-center items-center gap-x-2 gap-y-1.5">
-            {value.map((term, index) => {
-              const { field: fieldName, value: valueName } = termLabel(term, fields);
+          {/* Only this middle wraps; the cross stays on the first line, at the edge. */}
+          <div className="flex min-h-9 min-w-0 flex-1 flex-wrap content-center items-center gap-x-2 gap-y-1.5 pl-1.5">
+            {tags.map((group, index) => {
+              const { field: fieldName, value: valueName } = groupLabel(group, fields, separator);
+              const prefix =
+                fieldName === undefined ? undefined : (
+                  <Tag.Prefix>{t('enonic.uiKit.filterInput.fieldPrefix', fieldName)}</Tag.Prefix>
+                );
+              const owner = ownerOf(group);
+              const opened = shown && group.kind === 'field' && group.field === fieldId;
 
               return (
-                <Tag key={termKey(term)} disabled={disabled}>
-                  {fieldName !== undefined && (
-                    <Tag.Prefix>{t('enonic.uiKit.filterInput.fieldPrefix', fieldName)}</Tag.Prefix>
+                <Tag
+                  key={groupKey(group)}
+                  ref={(node: HTMLElement | null) => {
+                    if (group.kind !== 'field') {
+                      return;
+                    }
+                    if (node === null) {
+                      tagRefs.current.delete(group.field);
+                    } else {
+                      tagRefs.current.set(group.field, node);
+                    }
+                  }}
+                  disabled={disabled}
+                  // The tag whose values are open wears the ring the library gives a tag in hand.
+                  className={cn(opened && 'ring-1')}
+                >
+                  {owner === undefined ? (
+                    <>
+                      {prefix}
+                      <Tag.Label>{valueName}</Tag.Label>
+                    </>
+                  ) : (
+                    // The button is the tag up to its cross, the padding included.
+                    <Tag.Label
+                      as="button"
+                      ref={registerStop(`label:${index}`)}
+                      tabIndex={-1}
+                      aria-label={t('enonic.uiKit.filterInput.edit', nameOf(group))}
+                      aria-haspopup="listbox"
+                      aria-expanded={opened}
+                      onKeyDown={handleStopKeyDown(`label:${index}`, index)}
+                      onClick={() => {
+                        editField(owner);
+                      }}
+                      className="-my-0.75 -ml-2.5 flex min-w-0 cursor-pointer items-center gap-1.5 py-0.75 pl-2.5 font-normal"
+                    >
+                      {prefix}
+                      <span className="truncate font-semibold">{valueName}</span>
+                    </Tag.Label>
                   )}
-                  <Tag.Label>{valueName}</Tag.Label>
                   {!readOnly && (
                     <Tag.Remove
-                      ref={(node: HTMLButtonElement | null) => {
-                        removeRefs.current[index] = node;
-                      }}
+                      ref={registerStop(`remove:${index}`)}
                       tabIndex={-1}
-                      aria-label={t('enonic.uiKit.filterInput.remove', nameOf(term))}
+                      onKeyDown={handleStopKeyDown(`remove:${index}`, index)}
+                      aria-label={t('enonic.uiKit.filterInput.remove', nameOf(group))}
                       disabled={disabled}
                       onClick={() => {
                         remove(index);
                         focusInput();
                       }}
-                      onKeyDown={handleTagKeyDown(index)}
                     />
                   )}
                 </Tag>
               );
             })}
 
-            {field !== undefined && (
-              <span className="text-subtle shrink-0 whitespace-nowrap">
-                {t('enonic.uiKit.filterInput.fieldPrefix', field.label)}
-              </span>
-            )}
-
             {/* Read-only, the tags are the whole content: an input that takes nothing would be a
                 focus stop with nothing to do, and a placeholder that invites a search it cannot take. */}
             {!readOnly && (
-              <Combobox.Control className="h-auto min-h-0 min-w-40 flex-1 rounded-none border-0 bg-transparent focus-within:ring-0 focus-within:ring-offset-0">
-                <Combobox.Search className="h-auto bg-transparent px-1 py-0 hover:outline-none">
+              <div ref={controlRef} className="flex min-w-40 flex-1 items-center gap-x-2">
+                {field !== undefined && (
+                  <span className="text-subtle shrink-0 leading-5.5 whitespace-nowrap">
+                    {t('enonic.uiKit.filterInput.fieldPrefix', field.label)}
+                  </span>
+                )}
+                <Combobox.Search className="h-auto min-w-24 flex-1 bg-transparent px-1 py-0 hover:outline-none">
                   <FilterTextInput
                     inputRef={composedRef}
                     text={text}
@@ -493,7 +711,7 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
                     onArrowLeft={handleArrowLeft}
                   />
                 </Combobox.Search>
-              </Combobox.Control>
+              </div>
             )}
           </div>
 
@@ -516,23 +734,28 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
           </div>
 
           <Combobox.Portal>
-            {/* ? `width: auto` undoes the Control's width the library sets inline; the list sizes to its labels. */}
-            <Combobox.Popup style={{ width: 'auto' }} className="max-w-md min-w-72">
+            {/*
+              ? `width: auto` undoes the anchor's width the library sets inline; the list sizes to its labels.
+              ? No margin in place of the library's 8px gap: the anchor is as tall as the box, so the
+              ? popup opens clear of the box's focus ring. Keyed by what it is under: the library places a popup
+              ? when it opens, and a list that moves from the input to a tag has to be placed again.
+            */}
+            <Combobox.Popup
+              key={anchoredTag === undefined ? 'input' : `tag:${anchoredTag}`}
+              style={{ width: 'auto' }}
+              className="max-w-md min-w-72 data-[side=bottom]:mt-0 data-[side=top]:mt-0"
+            >
               {/* Keyed by stage, so the list activates its first option again when the options swap. */}
               <Combobox.ListContent
                 key={stage}
                 aria-label={field === undefined ? filterLabel : field.label}
-                // ? The listbox is left in single mode so Enter on a focused option picks it; what the
-                // ? values stage is — several ticks at once — is said here instead.
-                aria-multiselectable={
-                  field !== undefined && field.multiple !== false ? true : undefined
-                }
                 className="max-h-72 gap-y-0.5 overflow-y-auto p-2"
               >
                 {offeredFields.map(({ id, label, icon: Icon }) => (
                   <Listbox.Item
                     key={id}
                     value={`${FIELD_OPTION}${id}`}
+                    onKeyDown={handlePickKeyDown}
                     className="data-[active]:bg-surface-neutral-hover gap-2.5 rounded-sm px-3 py-2"
                   >
                     {Icon !== undefined && (
@@ -598,15 +821,38 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
                           <Listbox.Item
                             key={candidate.id}
                             value={`${VALUE_OPTION}${candidate.id}`}
-                            // Picked or not, the value stays pickable: picking it again takes the term back.
+                            // A value the query holds stays reachable whatever its count: unticked, or picked
+                            // again to no effect.
                             disabled={!selected && !isOffered(candidate)}
-                            // ? The listbox's own selection stays empty, so Enter keeps picking the option;
-                            // ? the item spreads props after its own, which is what lets the state be said here.
-                            aria-selected={selected}
-                            className="data-[active]:bg-surface-neutral-hover rounded-sm px-3 py-2"
+                            // ? A single-choice field leaves the listbox's own selection empty, so Enter
+                            // ? keeps picking the option; the item spreads props after its own, which is
+                            // ? what lets the state be said here. Staged, the item says what is ticked.
+                            {...(staged
+                              ? {}
+                              : { 'aria-selected': selected, onKeyDown: handlePickKeyDown })}
+                            // The tick is the checkbox's to show, not an inverse row's.
+                            data-tone={undefined}
+                            className={cn(
+                              'data-[active]:bg-surface-neutral-hover rounded-sm px-3 py-2',
+                              staged && 'text-main hover:bg-surface-neutral-hover bg-transparent',
+                            )}
                           >
+                            {staged && (
+                              <>
+                                <Square
+                                  size={16}
+                                  className="shrink-0 group-aria-selected:hidden"
+                                  aria-hidden
+                                />
+                                <FilledSquareCheck
+                                  size={16}
+                                  className="hidden shrink-0 group-aria-selected:block"
+                                  aria-hidden
+                                />
+                              </>
+                            )}
                             <span className="grow truncate">{candidate.label}</span>
-                            {selected && (
+                            {!staged && selected && (
                               <Check size={16} strokeWidth={2} className="shrink-0" aria-hidden />
                             )}
                             {candidate.count !== undefined && (
@@ -619,6 +865,7 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
                   );
                 })}
               </Combobox.ListContent>
+              {staged && <FilterApply label={applyLabel} />}
             </Combobox.Popup>
           </Combobox.Portal>
         </Combobox.Content>
@@ -664,7 +911,8 @@ type FilterTextInputProps = {
 };
 
 /**
- * The input, with the keys a tag input adds to a combobox's: Enter picks or commits, Backspace on an
+ * The input, with the keys a tag input adds to a combobox's: Enter applies, picks or commits, Tab
+ * reaches an Apply button that has something to apply, Backspace on an
  * empty input takes the last tag back, Escape steps out of a field, ArrowLeft at the start walks into
  * the tags. Everything else — the arrows into the list, Escape closing — is the library's, reached
  * through its context. A key pressed mid-composition is the IME's.
@@ -680,7 +928,8 @@ const FilterTextInput = ({
   onEscape,
   onArrowLeft,
 }: FilterTextInputProps): ReactElement => {
-  const { keyHandler, open } = useCombobox();
+  const { keyHandler, open, setOpen, hasStagedChanges, applyStagedSelection, applyRef } =
+    useCombobox();
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
     if (isComposing(event)) {
@@ -689,7 +938,18 @@ const FilterTextInput = ({
 
     if (event.key === 'Enter') {
       event.preventDefault();
-      onEnter(open);
+      if (open && hasStagedChanges) {
+        applyStagedSelection();
+      } else {
+        onEnter(open);
+      }
+      return;
+    }
+
+    // With something to apply, the button is the next stop, not whatever follows the filter.
+    if (event.key === 'Tab' && !event.shiftKey && open && hasStagedChanges && applyRef.current) {
+      event.preventDefault();
+      applyRef.current.focus();
       return;
     }
 
@@ -707,6 +967,9 @@ const FilterTextInput = ({
       event.currentTarget.selectionStart === 0 && event.currentTarget.selectionEnd === 0;
     if (event.key === 'ArrowLeft' && atStart && onArrowLeft()) {
       event.preventDefault();
+      // The list belongs to the input: on a tag its keys do nothing, so it does not stay open
+      // there. Closed through the library, which would otherwise hand the focus back to the input.
+      setOpen(false, { restoreFocus: false });
       return;
     }
 
@@ -726,3 +989,92 @@ const FilterTextInput = ({
   );
 };
 FilterTextInput.displayName = 'FilterInput.TextInput';
+
+/**
+ * The button under a multi-value field's values. Disabled until a tick differs from what the query
+ * holds; the library's own `Combobox.Apply` is absent until then, and a button that appears under
+ * the pointer moves the list.
+ */
+const FilterApply = ({ label }: { label: string }): ReactElement => {
+  const { applyRef, hasStagedChanges, applyStagedSelection } = useCombobox();
+
+  return (
+    <div className="border-bdr-subtle flex justify-end border-t p-2">
+      <Button
+        ref={(node: HTMLButtonElement | null) => {
+          applyRef.current = node;
+        }}
+        variant="outline"
+        label={label}
+        disabled={!hasStagedChanges}
+        onClick={() => {
+          applyStagedSelection();
+        }}
+        className="h-7 min-w-14 px-2.5 text-xs"
+      />
+    </div>
+  );
+};
+FilterApply.displayName = 'FilterInput.Apply';
+
+/**
+ * Moves the focus onto the highlighted option once the list it asks for is rendered: the library's
+ * own input takes the focus whenever the list opens, so this runs a frame later, as the library's
+ * ArrowDown into the list does. An option that cannot take the focus leaves it in the input.
+ */
+const FilterListFocus = ({ pending, onDone }: { pending: boolean; onDone: () => void }): null => {
+  const { popupRef, baseId } = useCombobox();
+
+  useEffect(() => {
+    if (!pending) {
+      return;
+    }
+
+    const frame = requestAnimationFrame(() => {
+      popupRef.current
+        ?.querySelector<HTMLElement>(`[id="${baseId}-listbox"] [role="option"][tabindex="0"]`)
+        ?.focus({ focusVisible: true });
+      onDone();
+    });
+    return () => cancelAnimationFrame(frame);
+  });
+
+  return null;
+};
+FilterListFocus.displayName = 'FilterInput.ListFocus';
+
+/**
+ * What the popup is placed against: the library's "control", here an invisible strip as tall as
+ * the box with its focus ring and as wide as the target — the input, or the tag whose values are
+ * open. The popup then opens clear of the ring, under or above, in line with the part of the box it
+ * belongs to, on whichever line of tags that part is.
+ */
+const FilterAnchor = ({ target }: { target: () => HTMLElement | null }): ReactElement => {
+  const { controlRef } = useCombobox();
+  const ownRef = useRef<HTMLDivElement>(null);
+  const composedRef = useComposedRefs(controlRef, ownRef);
+
+  // Every render, before the popup measures: tags come and go, and the target with them.
+  useLayoutEffect(() => {
+    const anchor = ownRef.current;
+    const box = anchor?.parentElement;
+    const element = target();
+    if (anchor === null || box === null || box === undefined || element === null) {
+      return;
+    }
+
+    const boxRect = box.getBoundingClientRect();
+    const rect = element.getBoundingClientRect();
+    anchor.style.left = `${rect.left - boxRect.left - box.clientLeft}px`;
+    anchor.style.width = `${rect.width}px`;
+  });
+
+  return (
+    <div
+      ref={composedRef}
+      aria-hidden // The border, the focus ring with its offset, and the popup's own ring: 1 + 6 + 1.
+      className="pointer-events-none absolute -inset-y-2"
+    />
+  );
+};
+FilterAnchor.displayName = 'FilterInput.Anchor';
