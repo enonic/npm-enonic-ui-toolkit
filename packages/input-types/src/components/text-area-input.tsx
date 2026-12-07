@@ -6,7 +6,7 @@ import { type Value, ValueTypes } from '../data';
 import type { TextAreaConfig } from '../descriptor/input-type-config';
 import { useInputTypesPhrases } from '../i18n/use-phrases';
 import type { InputTypeComponentProps } from '../types';
-import { getInputAccessibleName } from '../utils/accessibility';
+import { getInputAriaRequired, getInputAccessibleName } from '../utils/accessibility';
 import { displayValue } from '../utils/display-value';
 import { getLangAttributes } from '../utils/lang-attributes';
 import { getFirstError } from '../utils/validation';
@@ -75,6 +75,7 @@ export const TextAreaInput = ({
       data-mobile-focus-target
       {...langAttrs}
       aria-label={getInputAccessibleName(input, index)}
+      aria-required={getInputAriaRequired(input, index)}
       autoSize
       value={stringValue}
       onChange={handleChange}

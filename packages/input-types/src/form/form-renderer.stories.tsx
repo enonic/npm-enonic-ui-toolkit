@@ -326,3 +326,93 @@ export const ExcludingTypes: Story = {
   name: 'Features / Excluding input types',
   args: { excludeInputTypes: ['Tag', 'DateTime'] },
 };
+
+export const RequiredFieldHints: Story = {
+  name: 'Features / Required field hints',
+  render: () => {
+    const form = useMemo(
+      () =>
+        Form.fromJson([
+          {
+            formItemType: 'Input',
+            name: 'title',
+            label: 'Title',
+            inputType: 'TextLine',
+            occurrences: { minimum: 1, maximum: 1 },
+          },
+          {
+            formItemType: 'Input',
+            name: 'summary',
+            label: 'Summary',
+            inputType: 'TextArea',
+            occurrences: { minimum: 1, maximum: 1 },
+          },
+          {
+            formItemType: 'Input',
+            name: 'topics',
+            label: 'Topics',
+            inputType: 'ComboBox',
+            occurrences: { minimum: 1, maximum: 3 },
+            config: {
+              option: [
+                { value: 'News', '@value': 'news' },
+                { value: 'Events', '@value': 'events' },
+              ],
+            },
+          },
+          {
+            formItemType: 'Input',
+            name: 'tags',
+            label: 'Tags',
+            inputType: 'Tag',
+            occurrences: { minimum: 2, maximum: 4 },
+          },
+          {
+            formItemType: 'ItemSet',
+            name: 'authors',
+            label: 'Authors',
+            occurrences: { minimum: 1, maximum: 2 },
+            items: [
+              {
+                formItemType: 'Input',
+                name: 'name',
+                label: 'Author name',
+                inputType: 'TextLine',
+                occurrences: { minimum: 1, maximum: 1 },
+              },
+              {
+                formItemType: 'Input',
+                name: 'email',
+                label: 'Author email',
+                inputType: 'TextLine',
+                occurrences: { minimum: 1, maximum: 1 },
+              },
+            ],
+          },
+          {
+            formItemType: 'Input',
+            name: 'note',
+            label: 'Optional note',
+            inputType: 'TextLine',
+            occurrences: { minimum: 0, maximum: 1 },
+          },
+        ]),
+      [],
+    );
+    const tree = useMemo(() => new PropertyTree(), []);
+
+    return (
+      <div className="flex w-120 flex-col gap-6 p-4">
+        <p className="text-sm text-subtle">
+          Focus a required field to reveal its hint. Required set headers keep their hint visible.
+          Tab moves directly between controls; optional fields have no marker.
+        </p>
+        <Button label="Start tabbing" variant="outline" />
+        <ValidationVisibilityProvider visibility="none">
+          <FormRenderer form={form} propertySet={tree.getRoot()} />
+        </ValidationVisibilityProvider>
+        <Button label="Finish" variant="solid" />
+      </div>
+    );
+  },
+};

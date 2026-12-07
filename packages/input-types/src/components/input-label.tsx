@@ -1,4 +1,4 @@
-import { Button, type ButtonProps, cn } from '@enonic/ui';
+import { Button, type ButtonProps, cn, RequiredFieldIndicator } from '@enonic/ui';
 import type { ComponentPropsWithoutRef, ReactElement, ReactNode } from 'react';
 
 import type { Input } from '../schema';
@@ -22,7 +22,7 @@ export type InputLabelRootProps = {
   children?: ReactNode;
 } & ComponentPropsWithoutRef<'div'>;
 
-/** The input's label with a required mark, its help text, and room for actions on the right. */
+/** The field's label and actions; a `group/field` wrapper around label and editor reveals the required hint. */
 const InputLabelRoot = ({
   input,
   children,
@@ -37,18 +37,19 @@ const InputLabelRoot = ({
   return (
     <div
       data-component="InputLabel"
+      data-mobile-focus-target={false}
       className={cn(hasChildren && 'grid grid-cols-[1fr_auto] items-baseline gap-x-2', className)}
       {...props}
     >
       {label && (
         <div
           className={cn(
-            'text-base font-semibold text-main',
+            'text-base font-semibold text-main flex items-center gap-1',
             hasChildren && description && 'col-span-full',
           )}
         >
           {label}
-          {required && ' *'}
+          {required && <RequiredFieldIndicator />}
         </div>
       )}
       {description && <div className="text-sm text-subtle">{description}</div>}

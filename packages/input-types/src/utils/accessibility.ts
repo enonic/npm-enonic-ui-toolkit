@@ -6,6 +6,9 @@ const FALLBACK_FOCUS_TARGET_SELECTOR =
   'input:not([type="hidden"]), textarea, select, [role="combobox"], [role="radio"], button, a[href], [contenteditable="true"], [tabindex]';
 
 function isUnavailableMobileFocusTarget(element: HTMLElement): boolean {
+  if (element.closest?.('[data-mobile-focus-target="false"]') != null) {
+    return true;
+  }
   if (
     element.matches?.(':disabled') ||
     ('disabled' in element && element.disabled === true) ||
@@ -118,4 +121,9 @@ export function getNextMobileFocusTarget(element: HTMLElement): HTMLElement | un
       candidate.tabIndex >= 0 &&
       !isUnavailableMobileFocusTarget(candidate),
   );
+}
+
+/** Only the minimum number of occurrences is required; extra occurrences stay optional. */
+export function getInputAriaRequired(input: Input, index = 0): true | undefined {
+  return index < input.getOccurrences().getMinimum() ? true : undefined;
 }
