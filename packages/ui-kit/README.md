@@ -98,9 +98,10 @@ the start of the input walks onto the tags, where arrows move between them and B
 removes one. The right-hand cross clears everything, and leaving the filter drops a field no value
 was picked for. Every add, remove and clearing is announced to assistive technology.
 
-The query is a list of terms, and the component decides nothing about what they mean. The reading
-the helpers encode, and the one the list should match by, is: values of one field are ORed, fields
-are ANDed, and free text is ANDed with everything, word by word, without regard to case.
+The query is a list of terms, and the component decides nothing about what they mean. The helpers
+encode one reading: values of one field are ORed, fields are ANDed, and free text is ANDed with
+everything. How the text itself matches is the consumer's to decide: whole words or fragments,
+quoted phrases or none. `textOf` hands it over as one string, the text tags joined by a space.
 
 ```tsx
 const [query, setQuery] = useState<FilterQuery>(EMPTY_FILTER);
