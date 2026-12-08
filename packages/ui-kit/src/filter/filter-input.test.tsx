@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen, waitFor, within } from '@testing-library/preact';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
-import { type ReactElement, useState } from 'react';
+import { type ReactElement, useEffect, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { FilterField } from './filter-fields';
 import { FilterInput } from './filter-input';
-import { EMPTY_FILTER, type FilterQuery } from './filter-query';
+import { EMPTY_FILTER, type FilterQuery, textOf } from './filter-query';
 
 const ID_PROVIDER: FilterField = {
   id: 'idProvider',
@@ -282,6 +282,111 @@ describe('FilterInput', () => {
 
       await user.click(input);
       expect(options()).toEqual(['ID provider', 'Status']);
+    });
+
+    it('keeps the ticks when another tag is taken back', async () => {
+      const { user, input } = mount({ initial: [{ kind: 'text', text: 'alice' }] });
+
+      await user.type(input, 'ID provider:');
+      await user.click(screen.getByRole('option', { name: /Entra ID/ }));
+      await user.click(screen.getByRole('button', { name: 'Remove alice' }));
+
+      expect(attr(screen.getByRole('option', { name: /Entra ID/ }), 'aria-selected')).toBe('true');
+      expect(apply().disabled).toBe(false);
+    });
+
+    it('drops the ticks when another field is opened, though it holds the same ids', async () => {
+      const onChange = vi.fn();
+      const twin: FilterField = {
+        id: 'twin',
+        label: 'Twin',
+        values: [
+          { id: 'ldap', label: 'Other directory' },
+          { id: 'local', label: 'Local' },
+        ],
+      };
+      const { user } = mount({
+        fields: [ID_PROVIDER, twin],
+        onChange,
+        initial: [
+          { kind: 'field', field: 'idProvider', value: 'ldap' },
+          { kind: 'field', field: 'twin', value: 'ldap' },
+        ],
+      });
+
+      await user.click(
+        screen.getByRole('button', { name: 'Change ID provider: Company directory' }),
+      );
+      await user.click(screen.getByRole('option', { name: /Entra ID/ }));
+      await user.click(screen.getByRole('button', { name: 'Change Twin: Other directory' }));
+
+      expect(options()).toEqual(['Other directory', 'Local']);
+      expect(apply().disabled).toBe(true);
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('keeps the held values in their order on Apply', async () => {
+      const onChange = vi.fn();
+      const field: FilterField = {
+        ...ID_PROVIDER,
+        values: [{ id: 'aaa', label: 'First by id', count: 1 }, ...ID_PROVIDER.values],
+      };
+      const { user } = mount({
+        fields: [field],
+        onChange,
+        initial: [
+          { kind: 'field', field: 'idProvider', value: 'ldap' },
+          { kind: 'field', field: 'idProvider', value: 'entraid' },
+        ],
+      });
+
+      await user.click(
+        screen.getByRole('button', { name: 'Change ID provider: Company directory, Entra ID' }),
+      );
+      await user.click(screen.getByRole('option', { name: /First by id/ }));
+      await user.click(apply());
+      expect(onChange).toHaveBeenLastCalledWith([
+        { kind: 'field', field: 'idProvider', value: 'ldap' },
+        { kind: 'field', field: 'idProvider', value: 'entraid' },
+        { kind: 'field', field: 'idProvider', value: 'aaa' },
+      ]);
+    });
+
+    it('opens the values in line with the tag they were opened from', async () => {
+      const measure = vi
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockImplementation(function rect(this: HTMLElement) {
+          return new DOMRect(0, 0, this.dataset.filterField === undefined ? 222 : 111, 10);
+        });
+      const { user } = mount({ initial: [{ kind: 'field', field: 'idProvider', value: 'ldap' }] });
+
+      await user.click(
+        screen.getByRole('button', { name: 'Change ID provider: Company directory' }),
+      );
+      const anchor = document.querySelector<HTMLElement>('[aria-hidden][class*="-inset-y-2"]');
+      expect(anchor?.style.width).toBe('111px');
+      measure.mockRestore();
+    });
+
+    it('measures the tag again when the window is resized with the values open', async () => {
+      let width = 111;
+      const measure = vi
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockImplementation(function rect(this: HTMLElement) {
+          return new DOMRect(0, 0, this.dataset.filterField === undefined ? 222 : width, 10);
+        });
+      const { user } = mount({ initial: [{ kind: 'field', field: 'idProvider', value: 'ldap' }] });
+
+      await user.click(
+        screen.getByRole('button', { name: 'Change ID provider: Company directory' }),
+      );
+      const anchor = document.querySelector<HTMLElement>('[aria-hidden][class*="-inset-y-2"]');
+      expect(anchor?.style.width).toBe('111px');
+
+      width = 77;
+      window.dispatchEvent(new Event('resize'));
+      expect(anchor?.style.width).toBe('77px');
+      measure.mockRestore();
     });
 
     it('ticks with Space and applies with Enter from the list, under one tag', async () => {
@@ -649,6 +754,15 @@ describe('FilterInput', () => {
     });
   });
 
+  describe('a value with no onChange', () => {
+    it('keeps the tag a cross was clicked on', async () => {
+      render(<FilterInput fields={[ID_PROVIDER]} value={[{ kind: 'text', text: 'alice' }]} />);
+
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Remove alice' }));
+      expect(screen.queryByRole('button', { name: 'Remove alice' })).not.toBeNull();
+    });
+  });
+
   describe('auto-search', () => {
     it('puts the typed text into the query once the typing pauses, without a tag', async () => {
       const onChange = vi.fn();
@@ -731,6 +845,64 @@ describe('FilterInput', () => {
       await waitFor(() => expect(input.value).toBe(''));
       await new Promise((resolve) => setTimeout(resolve, 60));
       expect(onChange).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the typed text beside a tag when the query is kept in an outside store', async () => {
+      // The shape of a nanostores `useStore`: a listener forces a render, the render reads the store.
+      let stored: FilterQuery = EMPTY_FILTER;
+      const listeners = new Set<() => void>();
+      const store = (next: FilterQuery): void => {
+        stored = next;
+        listeners.forEach((listener) => listener());
+      };
+      const Stored = (): ReactElement => {
+        const [, force] = useState({});
+        useEffect(() => {
+          const listener = (): void => force({});
+          listeners.add(listener);
+          return () => {
+            listeners.delete(listener);
+          };
+        }, []);
+
+        return <FilterInput fields={[]} autoSearch={20} value={stored} onChange={store} />;
+      };
+      render(<Stored />);
+      const user = userEvent.setup();
+      const input = screen.getByRole<HTMLInputElement>('combobox');
+
+      await user.type(input, 'ali{Enter}');
+      await user.type(input, 'wa');
+      await waitFor(() => expect(textOf(stored)).toBe('ali wa'));
+      await user.type(input, 'rd');
+      await waitFor(() => expect(textOf(stored)).toBe('ali ward'));
+
+      expect(input.value).toBe('ward');
+      expect(screen.getAllByRole('button', { name: /^Remove / })).toHaveLength(1);
+    });
+
+    it('takes the typed text out of the query when Enter repeats a tag', async () => {
+      const onChange = vi.fn();
+      const { input, tags } = mount({
+        autoSearch: 20,
+        onChange,
+        initial: [{ kind: 'text', text: 'alice' }],
+      });
+      const user = userEvent.setup({ delay: null });
+
+      await user.type(input, 'al');
+      await waitFor(() =>
+        expect(onChange).toHaveBeenLastCalledWith([
+          { kind: 'text', text: 'alice' },
+          { kind: 'text', text: 'al' },
+        ]),
+      );
+
+      await user.type(input, 'ice{Enter}');
+      await waitFor(() =>
+        expect(onChange).toHaveBeenLastCalledWith([{ kind: 'text', text: 'alice' }]),
+      );
+      expect(tags()).toEqual(['alice']);
     });
 
     it('waits for Enter without the option', async () => {

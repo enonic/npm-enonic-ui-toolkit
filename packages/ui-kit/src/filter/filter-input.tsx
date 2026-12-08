@@ -116,7 +116,6 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
     const inputRef = useRef<HTMLInputElement>(null);
     const composedRef = useComposedRefs(ref, inputRef);
     const stopRefs = useRef(new Map<string, HTMLElement>());
-    const tagRefs = useRef(new Map<string, HTMLElement>());
     const controlRef = useRef<HTMLDivElement>(null);
     const pickedRef = useRef(false);
     const headingId = useId();
@@ -185,13 +184,19 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
       `${label}:`,
     ];
 
-    // ! Memoized: the library takes a new array for a new selection and drops what was ticked.
+    // ! Memoized on the field and the values it holds, not on the query: the library takes a new
+    // ! array for a new selection and drops what was ticked. Another field is one, another tag taken
+    // ! back is not. The key is the values in the order the query holds them, which Apply keeps.
+    const heldIds =
+      staged && fieldId !== undefined
+        ? JSON.stringify([fieldId, ...valuesOf(value, fieldId)])
+        : undefined;
     const selection = useMemo(
       () =>
-        staged && fieldId !== undefined
-          ? [...valuesOf(value, fieldId)].map((id) => `${VALUE_OPTION}${id}`)
-          : NO_SELECTION,
-      [staged, fieldId, value],
+        heldIds === undefined
+          ? NO_SELECTION
+          : (JSON.parse(heldIds) as string[]).slice(1).map((id) => `${VALUE_OPTION}${id}`),
+      [heldIds],
     );
 
     const nameOf = (group: TermGroup): string => {
@@ -271,6 +276,10 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
       setDraft(undefined);
       const next = withTerm(committed, term);
       if (next === committed) {
+        // A tag repeated: nothing to add, but the text typed on the way is no longer the input's.
+        if (held !== undefined) {
+          onChange(committed);
+        }
         return;
       }
 
@@ -507,9 +516,13 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
     };
 
     const anchoredTag = fromTag && fieldId !== undefined ? fieldId : undefined;
-    const popupTarget = (): HTMLElement | null =>
-      (anchoredTag === undefined ? undefined : tagRefs.current.get(anchoredTag)) ??
-      controlRef.current;
+    // ! Found in the DOM, not kept in a ref: React attaches a ref after the anchor's layout effect ran.
+    const popupTarget = (box: HTMLElement): HTMLElement | null =>
+      (anchoredTag === undefined
+        ? undefined
+        : [...box.querySelectorAll<HTMLElement>('[data-filter-field]')].find(
+            (tag) => tag.dataset.filterField === anchoredTag,
+          )) ?? controlRef.current;
 
     const handleStopKeyDown =
       (stop: string, index: number) =>
@@ -628,16 +641,7 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
               return (
                 <Tag
                   key={groupKey(group)}
-                  ref={(node: HTMLElement | null) => {
-                    if (group.kind !== 'field') {
-                      return;
-                    }
-                    if (node === null) {
-                      tagRefs.current.delete(group.field);
-                    } else {
-                      tagRefs.current.set(group.field, node);
-                    }
-                  }}
+                  data-filter-field={group.kind === 'field' ? group.field : undefined}
                   disabled={disabled}
                   // The tag whose values are open wears the ring the library gives a tag in hand.
                   className={cn(opened && 'ring-1')}
@@ -1049,25 +1053,49 @@ FilterListFocus.displayName = 'FilterInput.ListFocus';
  * open. The popup then opens clear of the ring, under or above, in line with the part of the box it
  * belongs to, on whichever line of tags that part is.
  */
-const FilterAnchor = ({ target }: { target: () => HTMLElement | null }): ReactElement => {
+const FilterAnchor = ({
+  target,
+}: {
+  target: (box: HTMLElement) => HTMLElement | null;
+}): ReactElement => {
   const { controlRef } = useCombobox();
   const ownRef = useRef<HTMLDivElement>(null);
   const composedRef = useComposedRefs(controlRef, ownRef);
 
+  const measureRef = useRef<(() => void) | null>(null);
+
   // Every render, before the popup measures: tags come and go, and the target with them.
   useLayoutEffect(() => {
-    const anchor = ownRef.current;
-    const box = anchor?.parentElement;
-    const element = target();
-    if (anchor === null || box === null || box === undefined || element === null) {
-      return;
-    }
+    const measure = (): void => {
+      const anchor = ownRef.current;
+      const box = anchor?.parentElement;
+      const element = box === null || box === undefined ? null : target(box);
+      if (anchor === null || box === null || box === undefined || element === null) {
+        return;
+      }
 
-    const boxRect = box.getBoundingClientRect();
-    const rect = element.getBoundingClientRect();
-    anchor.style.left = `${rect.left - boxRect.left - box.clientLeft}px`;
-    anchor.style.width = `${rect.width}px`;
+      const boxRect = box.getBoundingClientRect();
+      const rect = element.getBoundingClientRect();
+      anchor.style.left = `${rect.left - boxRect.left - box.clientLeft}px`;
+      anchor.style.width = `${rect.width}px`;
+    };
+
+    measureRef.current = measure;
+    measure();
   });
+
+  // ! A resize wraps the tags with no render. Listening from the mount puts this ahead of the
+  // ! popup's own listener, so the popup places itself against the new measure.
+  useEffect(() => {
+    const handleResize = (): void => {
+      measureRef.current?.();
+    };
+
+    window.addEventListener('resize', handleResize);
+    return () => {
+      window.removeEventListener('resize', handleResize);
+    };
+  }, []);
 
   return (
     <div

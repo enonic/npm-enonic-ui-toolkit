@@ -116,7 +116,10 @@ Every add, remove, change and clearing is announced to assistive technology.
 With `autoSearch` the typed text narrows the list without Enter: 300 ms after the typing pauses —
 or the number of milliseconds given — the query carries it as its last text term, replaced as the
 text changes and taken out when it is deleted. It stays in the input, not in a tag, until Enter
-makes it one. A query that comes back without it — a reset from outside — empties the input.
+makes it one. A query that comes back without it — a reset from outside — empties the input. So
+`value` is the query `onChange` gave, term for term, by the next render. A parent that keeps it
+somewhere slower — a URL, a request — or in another shape — one search string — holds the query in
+its own state too, and writes the rest from that.
 
 The query is a list of terms, and the component decides nothing about what they mean. The reading
 the helpers encode, and the one the list should match by, is: values of one field are ORed, fields
