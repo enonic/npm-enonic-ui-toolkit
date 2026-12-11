@@ -19,6 +19,7 @@ export {
   type InputLabelRootProps,
 } from './components/input-label';
 export { InstantInput, type InstantInputProps } from './components/instant-input';
+export { LiveAnnouncement, type LiveAnnouncementProps } from './components/live-announcement';
 export { LongInput, type LongInputProps } from './components/long-input';
 export { OccurrenceList, type OccurrenceListRootProps } from './components/occurrence-list';
 export type {
@@ -175,6 +176,12 @@ export {
 } from './form/normalize-form-value-types';
 export { pruneUnselectedOptionData } from './form/option-set-selection';
 export { seedFormDefaults, type SeedFormDefaultsOptions } from './form/seed-form-defaults';
+export {
+  type Announcement,
+  type EditAnnouncementMessages,
+  useEditAnnouncement,
+  type UseEditAnnouncementResult,
+} from './hooks/use-edit-announcement';
 export {
   useInputTypeDescriptor,
   type UseInputTypeDescriptorResult,

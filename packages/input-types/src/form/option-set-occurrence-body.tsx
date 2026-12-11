@@ -8,11 +8,13 @@ import {
 } from 'react';
 
 import { FieldError } from '../components/field-error';
+import { LiveAnnouncement } from '../components/live-announcement';
 import {
   useValidationVisibility,
   ValidationVisibilityProvider,
 } from '../context/validation-visibility';
 import type { PropertySet } from '../data';
+import { useEditAnnouncement } from '../hooks/use-edit-announcement';
 import type { FormOptionSet } from '../schema';
 import { FormItemRenderer } from './form-item-renderer';
 import { isLockedSingleOccurrence, useOptionSetSelection } from './option-set-selection';
@@ -226,13 +228,25 @@ export const OptionSetOccurrenceBody = ({
   const { selectedNames, select, toggle } = useOptionSetSelection(optionSet, occurrence);
   const showErrors = visibility === 'all' || (visibility === 'interactive' && interacted);
   const error = useOptionSetMultiselectionError(optionSet, showErrors, selectedNames);
+  const { markEdited, announcement } = useEditAnnouncement(optionSet.getLabel(), error);
+
+  const handleSelect = useCallback(
+    (name: string) => {
+      if (selectedNames.includes(name)) return;
+      setInteracted(true);
+      markEdited();
+      select(name);
+    },
+    [selectedNames, markEdited, select],
+  );
 
   const handleToggle = useCallback(
     (name: string) => {
       setInteracted(true);
+      markEdited();
       toggle(name);
     },
-    [toggle],
+    [toggle, markEdited],
   );
 
   if (optionSet.isRadioSelection()) {
@@ -245,9 +259,10 @@ export const OptionSetOccurrenceBody = ({
             optionSet={optionSet}
             occurrence={occurrence}
             selectedNames={selectedNames}
-            onSelect={select}
+            onSelect={handleSelect}
             error={error}
           />
+          <LiveAnnouncement announcement={announcement} />
         </div>
       );
     }
@@ -258,6 +273,7 @@ export const OptionSetOccurrenceBody = ({
           occurrence={occurrence}
           selectedNames={selectedNames}
         />
+        <LiveAnnouncement announcement={announcement} />
       </div>
     );
   }
@@ -272,6 +288,7 @@ export const OptionSetOccurrenceBody = ({
         onToggle={handleToggle}
         error={error}
       />
+      <LiveAnnouncement announcement={announcement} />
     </div>
   );
 };

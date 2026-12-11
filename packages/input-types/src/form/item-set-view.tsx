@@ -2,12 +2,14 @@ import { Button } from '@enonic/ui';
 import { Plus } from 'lucide-react';
 import { type ReactElement, useCallback, useMemo, useRef } from 'react';
 
+import { LiveAnnouncement } from '../components/live-announcement';
 import { SortableList } from '../components/sortable-list';
 import {
   useValidationVisibility,
   ValidationVisibilityProvider,
 } from '../context/validation-visibility';
 import type { PropertySet } from '../data';
+import { useEditAnnouncement } from '../hooks/use-edit-announcement';
 import { usePropertySetArray } from '../hooks/use-property-set-array';
 import { useSetOccurrenceManager } from '../hooks/use-set-occurrence-manager';
 import { useInputTypesPhrases } from '../i18n/use-phrases';
@@ -65,6 +67,8 @@ export const ItemSetView = ({ itemSet, propertySet }: ItemSetViewProps): ReactEl
   } = useSetExpanded(propertyArray, state.count);
 
   const occurrenceError = useSetOccurrenceError(occurrences, state);
+  const shownOccurrenceError = validationVisibility !== 'none' ? occurrenceError : undefined;
+  const { markEdited, announcement } = useEditAnnouncement(label, shownOccurrenceError);
   const { childShowErrors, childValidationVisibility } = useSetChildShowErrors(
     propertyArray,
     propertySets,
@@ -75,6 +79,7 @@ export const ItemSetView = ({ itemSet, propertySet }: ItemSetViewProps): ReactEl
   const addAt = useCallback(
     (index: number) => {
       if (!state.canAdd) return;
+      markEdited();
       lastAddedIndexRef.current = index;
       propertyArray.addSet();
       const last = propertyArray.getSize() - 1;
@@ -82,7 +87,7 @@ export const ItemSetView = ({ itemSet, propertySet }: ItemSetViewProps): ReactEl
       scheduleScrollTo(index);
       clearSetServerErrors();
     },
-    [state.canAdd, propertyArray, scheduleScrollTo, clearSetServerErrors],
+    [state.canAdd, markEdited, propertyArray, scheduleScrollTo, clearSetServerErrors],
   );
   const handleAdd = useCallback(() => addAt(propertyArray.getSize()), [addAt, propertyArray]);
   const handleAddAbove = useCallback((index: number) => addAt(index), [addAt]);
@@ -91,11 +96,12 @@ export const ItemSetView = ({ itemSet, propertySet }: ItemSetViewProps): ReactEl
     (index: number) => {
       if (!state.canRemove) return;
       if (remove(index)) {
+        markEdited();
         propertyArray.remove(index);
         clearSetServerErrors();
       }
     },
-    [state.canRemove, remove, propertyArray, clearSetServerErrors],
+    [state.canRemove, remove, markEdited, propertyArray, clearSetServerErrors],
   );
   const handleMove = useCallback(
     (fromIndex: number, toIndex: number) => {
@@ -117,8 +123,9 @@ export const ItemSetView = ({ itemSet, propertySet }: ItemSetViewProps): ReactEl
         onExpandAll={handleExpandAll}
         onCollapseAll={handleCollapseAll}
         occurrences={occurrences}
-        occurrenceError={validationVisibility !== 'none' ? occurrenceError : undefined}
+        occurrenceError={shownOccurrenceError}
       />
+      <LiveAnnouncement announcement={announcement} />
       {state.count > 0 && (
         <SortableList
           items={propertySets}
