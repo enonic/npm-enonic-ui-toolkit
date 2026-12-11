@@ -158,8 +158,8 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
     const offeredValues = offeredGroups.flatMap(({ values }) => values);
     const picked = field === undefined ? undefined : valuesOf(committed, field.id);
     // The values stage always has something to say — a value, "no matches", the field's notice.
-    const shown = !readOnly && open && (stage === 'values' || offeredFields.length > 0);
     const inert = disabled || readOnly;
+    const shown = !inert && open && (stage === 'values' || offeredFields.length > 0);
     const active = !inert && (value.length > 0 || text.length > 0 || field !== undefined);
 
     // ? The library highlights an option only while it has the focus, so from the input Enter would act
@@ -217,8 +217,12 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
       onChange(held === undefined ? terms : withTerm(terms, held));
     };
 
+    // The content of the query, not the array: a parent may build an equal one on every render,
+    // and the pause is counted from the typing.
+    const queryKey = JSON.stringify(value);
+
     useEffect(() => {
-      if (searchDelay === undefined) {
+      if (searchDelay === undefined || inert) {
         return undefined;
       }
 
@@ -246,7 +250,21 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
         live === undefined ? 0 : searchDelay,
       );
       return () => clearTimeout(timer);
-    }, [text, value, draft, fieldId, searchDelay]);
+    }, [text, queryKey, draft, fieldId, searchDelay, inert]);
+
+    // A filter that takes nothing has no list to take it from: the field is left as on a blur.
+    useEffect(() => {
+      if (!inert) {
+        return;
+      }
+
+      setOpen(false);
+      if (fieldId !== undefined) {
+        setFieldId(undefined);
+        setFromTag(false);
+        setText('');
+      }
+    }, [inert]);
 
     const focusInput = (): void => {
       inputRef.current?.focus();
@@ -1076,8 +1094,15 @@ const FilterAnchor = ({
 
       const boxRect = box.getBoundingClientRect();
       const rect = element.getBoundingClientRect();
-      anchor.style.left = `${rect.left - boxRect.left - box.clientLeft}px`;
+      const left = `${rect.left - boxRect.left - box.clientLeft}px`;
+      const moved = anchor.style.left !== '' && anchor.style.left !== left;
+      anchor.style.left = left;
       anchor.style.width = `${rect.width}px`;
+      // ! The popup places itself again on a resize of the anchor or a scroll above it, and a tag
+      // ! that moves when another is taken back is neither. The scroll event says so in its terms.
+      if (moved) {
+        anchor.dispatchEvent(new Event('scroll'));
+      }
     };
 
     measureRef.current = measure;

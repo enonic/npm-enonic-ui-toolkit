@@ -389,6 +389,38 @@ describe('FilterInput', () => {
       measure.mockRestore();
     });
 
+    it('places the open values again when their tag moves', async () => {
+      let left = 200;
+      const measure = vi
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockImplementation(function rect(this: HTMLElement) {
+          return new DOMRect(this.dataset.filterField === undefined ? 0 : left, 0, 111, 10);
+        });
+      const onScroll = vi.fn();
+      window.addEventListener('scroll', onScroll, true);
+      const { user } = mount({
+        initial: [
+          { kind: 'text', text: 'alice' },
+          { kind: 'field', field: 'idProvider', value: 'ldap' },
+        ],
+      });
+
+      await user.click(
+        screen.getByRole('button', { name: 'Change ID provider: Company directory' }),
+      );
+      const anchor = document.querySelector<HTMLElement>('[aria-hidden][class*="-inset-y-2"]');
+      expect(anchor?.style.left).toBe('200px');
+      onScroll.mockClear();
+
+      left = 20;
+      await user.click(screen.getByRole('button', { name: 'Remove alice' }));
+      expect(anchor?.style.left).toBe('20px');
+      expect(onScroll).toHaveBeenCalled();
+      expect(listbox()).not.toBeNull();
+      window.removeEventListener('scroll', onScroll, true);
+      measure.mockRestore();
+    });
+
     it('ticks with Space and applies with Enter from the list, under one tag', async () => {
       const onChange = vi.fn();
       const { user, input, tags } = mount({ onChange });
@@ -754,6 +786,39 @@ describe('FilterInput', () => {
     });
   });
 
+  describe('disabled while in use', () => {
+    it('closes the values, so nothing ticked can be applied', async () => {
+      const onChange = vi.fn();
+      const { rerender } = render(<FilterInput fields={[ID_PROVIDER]} onChange={onChange} />);
+      const user = userEvent.setup();
+
+      await user.click(screen.getByRole('combobox'));
+      await user.click(screen.getByRole('option', { name: /ID provider/ }));
+      await user.click(screen.getByRole('option', { name: /Company directory/ }));
+      rerender(<FilterInput fields={[ID_PROVIDER]} onChange={onChange} disabled />);
+      expect(listbox()).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull();
+
+      rerender(<FilterInput fields={[ID_PROVIDER]} onChange={onChange} />);
+      expect(listbox()).toBeNull();
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('holds the auto-search until the filter takes input again', async () => {
+      const onChange = vi.fn();
+      const { rerender } = render(<FilterInput fields={[]} autoSearch={20} onChange={onChange} />);
+      const user = userEvent.setup();
+
+      await user.type(screen.getByRole('combobox'), 'alice');
+      rerender(<FilterInput fields={[]} autoSearch={20} onChange={onChange} disabled />);
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      expect(onChange).not.toHaveBeenCalled();
+
+      rerender(<FilterInput fields={[]} autoSearch={20} onChange={onChange} />);
+      await waitFor(() => expect(onChange).toHaveBeenCalledWith([{ kind: 'text', text: 'alice' }]));
+    });
+  });
+
   describe('a value with no onChange', () => {
     it('keeps the tag a cross was clicked on', async () => {
       render(<FilterInput fields={[ID_PROVIDER]} value={[{ kind: 'text', text: 'alice' }]} />);
@@ -912,6 +977,38 @@ describe('FilterInput', () => {
       await user.type(input, 'ali');
       await new Promise((resolve) => setTimeout(resolve, 60));
       expect(onChange).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('auto-search under a parent that renders often', () => {
+    it('counts the pause from the typing, not from an equal query in a new array', async () => {
+      const onChange = vi.fn();
+      const Often = (): ReactElement => {
+        const [query, setQuery] = useState<FilterQuery>(EMPTY_FILTER);
+        const [, setCount] = useState(0);
+
+        useEffect(() => {
+          const timer = setInterval(() => setCount((count) => count + 1), 20);
+          return () => clearInterval(timer);
+        }, []);
+
+        return (
+          <FilterInput
+            fields={[]}
+            autoSearch={60}
+            value={[...query]}
+            onChange={(next) => {
+              setQuery(next);
+              onChange(next);
+            }}
+          />
+        );
+      };
+      render(<Often />);
+      const user = userEvent.setup();
+
+      await user.type(screen.getByRole('combobox'), 'alice');
+      await waitFor(() => expect(onChange).toHaveBeenCalledWith([{ kind: 'text', text: 'alice' }]));
     });
   });
 
