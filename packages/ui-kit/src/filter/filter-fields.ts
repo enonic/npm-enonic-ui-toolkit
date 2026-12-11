@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 
-import { isTextTerm, type FilterTerm } from './filter-query';
+import { fieldTerm, isTextTerm, type FilterTerm, type TermGroup } from './filter-query';
 
 export type FilterValue = {
   id: string;
@@ -44,7 +44,7 @@ export type TypedField = {
   text: string;
 };
 
-/** What a tag shows for a term: the labels, falling back to the ids for a field or value no longer offered. */
+/** What a tag shows: the labels, falling back to the ids for a field or value no longer offered. */
 export type TermLabel = {
   field?: string;
   value: string;
@@ -140,4 +140,22 @@ export function termLabel(term: FilterTerm, fields: readonly FilterField[]): Ter
   const value = field?.values.find(({ id }) => id === term.value);
 
   return { field: field?.label ?? term.field, value: value?.label ?? term.value };
+}
+
+/** What the tag of a group shows: the field once, and its values joined the way the locale lists them. */
+export function groupLabel(
+  group: TermGroup,
+  fields: readonly FilterField[],
+  separator: string,
+): TermLabel {
+  if (group.kind === 'text') {
+    return { value: group.term.text };
+  }
+
+  const labels = group.values.map((value) => termLabel(fieldTerm(group.field, value), fields));
+
+  return {
+    field: labels[0]?.field ?? group.field,
+    value: labels.map(({ value }) => value).join(separator),
+  };
 }

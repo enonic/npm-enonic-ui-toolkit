@@ -14,8 +14,12 @@ const meta: Meta<typeof FilterInput> = {
   argTypes: {
     fields: { description: 'What the dropdown offers; none leaves a free-text search' },
     value: { description: 'The query, a list of terms in the order they were added' },
-    onChange: { description: 'The next query, on every add, remove, toggle or clear' },
+    onChange: { description: 'The next query, on every add, remove, apply or clear' },
     placeholder: { control: 'text', description: 'What the empty input invites' },
+    autoSearch: {
+      description:
+        'The typed text narrows the list once the typing pauses: `true` for 300 ms, or the delay',
+    },
     disabled: { control: 'boolean' },
     readOnly: { control: 'boolean' },
     error: { control: 'boolean' },
@@ -128,7 +132,35 @@ export const Default: Story = {
     <Harness
       fields={[ID_PROVIDER, STATUS]}
       placeholder="Search users"
-      description="Click the input, type, or press an arrow: the fields open. Pick one, or type `ID provider:` — its values open with their hit counts, most first; Guests has none and is disabled. Enter picks the highlighted value, closes the list and returns the cursor to the input; a value picked again comes off. Typed text with no field entered becomes a tag on Enter. Backspace in the empty input steps out of a field, or takes the last tag back."
+      description="Click the input, type, or press an arrow: the fields open. Pick one, or type `ID provider:` — its values open with a checkbox and their hit counts, most first; Guests has none and is disabled. Tick several with a click or Space: nothing narrows until Enter or Apply, which is disabled until a tick changes. Enter with nothing ticked just closes the list — unless a value was named by typing in the input, which Enter then takes. Typed text with no field entered becomes a tag on Enter. Backspace in the empty input steps out of a field, or takes the last tag back."
+    />
+  ),
+};
+
+export const MultiSelect: Story = {
+  name: 'Examples / Multi Select',
+  render: () => (
+    <Harness
+      fields={[ID_PROVIDER, SCOPE, STATUS]}
+      placeholder="Search users"
+      initial={[
+        { kind: 'field', field: 'idProvider', value: 'ldap' },
+        { kind: 'field', field: 'idProvider', value: 'entraid' },
+        { kind: 'field', field: 'scope', value: 'system' },
+      ]}
+      description="Every value of a field is in one tag, comma-separated, and the cross takes the whole field back. Click a tag: its values open with the held ones ticked — untick, tick others, then Apply or Enter; Escape or a click elsewhere drops the ticks. Tab from the list or the input reaches Apply once it has something to apply."
+    />
+  ),
+};
+
+export const AutoSearch: Story = {
+  name: 'Examples / Auto Search',
+  render: () => (
+    <Harness
+      fields={[ID_PROVIDER, STATUS]}
+      placeholder="Search users"
+      autoSearch
+      description="`autoSearch`: the typed text is in the query 300 ms after the typing pauses — watch Text below — and stays in the input, not in a tag; changing it replaces it, deleting it takes it out at once. Enter still turns it into a tag. A number is the delay in milliseconds."
     />
   ),
 };
@@ -144,7 +176,7 @@ export const Prefilled: Story = {
         { kind: 'text', text: 'alice' },
         { kind: 'field', field: 'status', value: 'enabled' },
       ]}
-      description="A query handed in: every term is a tag, labelled through the fields. The tags are one tab stop with the input: ArrowLeft at the start of the input walks onto the last cross, arrows move between them, Backspace or Delete takes the tag back. The right-hand cross clears everything."
+      description="A query handed in: every term is a tag, labelled through the fields. The tags are one tab stop with the input: ArrowLeft at the start of the input walks onto the last cross, where Backspace or Delete takes the tag back; one more ArrowLeft is the tag's label, where Enter opens the values of its field. The right-hand cross clears everything."
     />
   ),
 };
@@ -155,7 +187,7 @@ export const SingleChoice: Story = {
     <Harness
       fields={[STATUS]}
       placeholder="Search"
-      description="A field with `multiple: false`: one value at a time, and picking another swaps it. Its values carry no `count`, so every one is offered in the field's own order."
+      description="A field with `multiple: false`: one value at a time, no checkboxes and no Apply — a pick is taken at once, and picking another swaps it. Its values carry no `count`, so every one is offered in the field's own order."
     />
   ),
 };
@@ -177,7 +209,7 @@ export const PastedTerm: Story = {
     <Harness
       fields={[ID_PROVIDER, STATUS]}
       placeholder="Search users"
-      description="Paste `ID provider: entra` into the input: the field is entered and the text after the colon narrows its values, so Enter picks Entra ID. Typing a word that matches nothing shows a `No matches` row and Enter adds nothing."
+      description="Paste `ID provider: entra` into the input: the field is entered and the text after the colon narrows its values, so Enter picks Entra ID — a value named by typing is taken without a tick. Typing a word that matches nothing shows a `No matches` row and Enter adds nothing."
     />
   ),
 };
@@ -188,7 +220,7 @@ export const FreeTextOnly: Story = {
     <Harness
       fields={[]}
       placeholder="Search service accounts"
-      description="No fields: the input is a plain search whose words become tags on Enter. Nothing opens, and the Filter button just focuses the input. `Foo` and `foo` are one tag — the matching ignores case, so the terms do too."
+      description="No fields: the input is a plain search whose words become tags on Enter. Nothing opens. `Foo` and `foo` are one tag — the matching ignores case, so the terms do too."
     />
   ),
 };
@@ -222,7 +254,7 @@ export const ManyTags: Story = {
         { kind: 'text', text: 'ward' },
         { kind: 'text', text: 'administrator' },
       ]}
-      description="Enough tags to wrap: only the middle wraps, the Filter button and the clearing cross stay on the first line, at the edges."
+      description="Enough tags to wrap: only the middle wraps, the clearing cross stays on the first line, at the edge. The two ID providers share one tag."
     />
   ),
 };
