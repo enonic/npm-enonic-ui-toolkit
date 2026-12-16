@@ -788,7 +788,7 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
                 focus stop with nothing to do, and a placeholder that invites a search it cannot take. */}
             {!readOnly && (
               <div ref={controlRef} className="flex min-w-40 flex-1 items-center gap-x-2">
-                {field !== undefined && (
+                {field !== undefined && target === undefined && (
                   <span className="text-subtle shrink-0 leading-5.5 whitespace-nowrap">
                     {t('enonic.uiKit.filterInput.fieldPrefix', field.label)}
                   </span>

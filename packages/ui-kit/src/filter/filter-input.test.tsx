@@ -525,6 +525,22 @@ describe('FilterInput', () => {
       ).toBeTruthy();
     });
 
+    it('names the field beside the input for a new condition, and not for a tag being changed', async () => {
+      const { user, input } = mount({
+        initial: [{ kind: 'field', field: 'idProvider', values: ['ldap'] }],
+      });
+
+      await user.click(
+        screen.getByRole('button', { name: 'Change ID provider: Company directory' }),
+      );
+      expect(options()).toEqual(['Company directory', 'Entra ID', 'Guests']);
+      expect(screen.getAllByText('ID provider:')).toHaveLength(1);
+
+      await user.keyboard('{Escape}');
+      await user.type(input, 'ID provider:');
+      expect(screen.getAllByText('ID provider:')).toHaveLength(2);
+    });
+
     it('opens a field picked from the list with nothing ticked, and adds a second condition', async () => {
       const onChange = vi.fn();
       const { user, input, tags } = mount({
