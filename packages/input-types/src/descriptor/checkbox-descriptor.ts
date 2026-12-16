@@ -1,4 +1,5 @@
 import { type Value, type ValueType, ValueTypes } from '../data';
+import type { Input } from '../schema';
 import type { Alignment, CheckboxConfig, InputConfigEntries } from './input-type-config';
 import type { InputTypeDescriptor } from './input-type-descriptor';
 import type { ValidationResult } from './validation-result';
@@ -21,6 +22,13 @@ export const CheckboxDescriptor: InputTypeDescriptor<CheckboxConfig> = {
   /** The schema's default is the word `checked`, not a boolean. */
   createDefaultValue(raw: unknown): Value {
     return ValueTypes.BOOLEAN.newBoolean(raw === 'checked');
+  },
+
+  /** A required checkbox stays null: the server counts `false` as a filled occurrence. */
+  createInitialValue(input: Input): Value {
+    return input.getOccurrences().getMinimum() > 0
+      ? ValueTypes.BOOLEAN.newNullValue()
+      : ValueTypes.BOOLEAN.newBoolean(false);
   },
 
   validate(): ValidationResult[] {
