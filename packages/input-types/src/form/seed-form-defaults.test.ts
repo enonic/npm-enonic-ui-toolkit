@@ -58,6 +58,23 @@ describe('seedFormDefaults', () => {
     expect(arr?.get(0)?.getValue().getBoolean()).toBe(true);
   });
 
+  it('seeds a Checkbox without a default as false', () => {
+    const tree = seed(inputJson('agree', 'Checkbox', 0, 1));
+
+    const arr = tree.getRoot().getPropertyArray('agree');
+    expect(arr?.getSize()).toBe(1);
+    expect(arr?.get(0)?.getValue().isNull()).toBe(false);
+    expect(arr?.get(0)?.getValue().getBoolean()).toBe(false);
+  });
+
+  it('seeds a required Checkbox without a default as null', () => {
+    const tree = seed(inputJson('agree', 'Checkbox', 1, 1));
+
+    const arr = tree.getRoot().getPropertyArray('agree');
+    expect(arr?.getSize()).toBe(1);
+    expect(arr?.get(0)?.getValue().isNull()).toBe(true);
+  });
+
   it('seeds a single input occurrence even without a default value', () => {
     const tree = seed(inputJson('title', 'TextLine', 0, 1));
 
