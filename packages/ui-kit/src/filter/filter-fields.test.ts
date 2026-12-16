@@ -7,7 +7,6 @@ import {
   matchingFields,
   matchingValues,
   orderedValues,
-  groupLabel,
   termLabel,
   type FilterField,
   type FilterValue,
@@ -173,46 +172,21 @@ describe('fieldTyped', () => {
 
 describe('termLabel', () => {
   it('shows a text term as it was typed', () => {
-    expect(termLabel({ kind: 'text', text: 'alice' }, fields)).toEqual({ value: 'alice' });
-  });
-
-  it('shows a field term by the labels of its field and value', () => {
-    expect(termLabel({ kind: 'field', field: 'idProvider', value: 'ldap' }, fields)).toEqual({
-      field: 'ID provider',
-      value: 'Company directory',
-    });
-  });
-
-  // A provider list that failed to load leaves the tag readable, and removable, by its ids.
-  it('falls back to the ids for a field or value no longer offered', () => {
-    expect(termLabel({ kind: 'field', field: 'idProvider', value: 'gone' }, fields)).toEqual({
-      field: 'ID provider',
-      value: 'gone',
-    });
-    expect(termLabel({ kind: 'field', field: 'status', value: 'on' }, fields)).toEqual({
-      field: 'status',
-      value: 'on',
-    });
-  });
-});
-
-describe('groupLabel', () => {
-  it('shows a text term as it was typed', () => {
-    expect(
-      groupLabel({ kind: 'text', term: { kind: 'text', text: 'alice' } }, fields, ', '),
-    ).toEqual({
-      value: 'alice',
-    });
+    expect(termLabel({ kind: 'text', text: 'alice' }, fields, ', ')).toEqual({ value: 'alice' });
   });
 
   it('names the field once and joins the labels of its values', () => {
     expect(
-      groupLabel({ kind: 'field', field: 'idProvider', values: ['ldap', 'gone'] }, fields, ', '),
-    ).toEqual({ field: 'ID provider', value: 'Company directory, gone' });
+      termLabel({ kind: 'field', field: 'idProvider', values: ['ldap', 'entraid'] }, fields, ', '),
+    ).toEqual({ field: 'ID provider', value: 'Company directory, EntraID' });
   });
 
-  it('falls back to the id of a field no longer offered', () => {
-    expect(groupLabel({ kind: 'field', field: 'status', values: ['on'] }, fields, ', ')).toEqual({
+  // A provider list that failed to load leaves the tag readable, and removable, by its ids.
+  it('falls back to the ids for a field or value no longer offered', () => {
+    expect(
+      termLabel({ kind: 'field', field: 'idProvider', values: ['ldap', 'gone'] }, fields, ', '),
+    ).toEqual({ field: 'ID provider', value: 'Company directory, gone' });
+    expect(termLabel({ kind: 'field', field: 'status', values: ['on'] }, fields, ', ')).toEqual({
       field: 'status',
       value: 'on',
     });

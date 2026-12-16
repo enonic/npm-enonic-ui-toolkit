@@ -29,27 +29,28 @@ import {
 import {
   fieldTyped,
   groupedValues,
-  groupLabel,
   isOffered,
   matchingFields,
   matchingValues,
+  termLabel,
   type FilterField,
   type FilterValue,
 } from './filter-fields';
 import { filterInputPhrases } from './filter-input.phrases';
 import {
   EMPTY_FILTER,
-  groupKey,
+  fieldTerm,
+  isFieldTerm,
   sameQuery,
   sameTerm,
-  termGroups,
+  termKey,
   textTerm,
-  valuesOf,
-  withFieldValues,
-  withoutField,
+  withoutTerm,
   withTerm,
+  withTermAt,
+  type FieldTerm,
   type FilterQuery,
-  type TermGroup,
+  type FilterTerm,
   type TextTerm,
 } from './filter-query';
 
@@ -84,14 +85,21 @@ const FIELD_OPTION = 'field:';
 const VALUE_OPTION = 'value:';
 
 const AUTO_SEARCH_DELAY = 300;
+
+/**
+ * The tag whose condition is being changed: where it stands among the tags, what it held when it
+ * was opened, and the tags it stands among — as the component last knew them.
+ */
+type EditTarget = { index: number; term: FieldTerm; query: FilterQuery };
 const NO_SELECTION: readonly string[] = [];
 
 /**
- * The filter of a list: values of predefined fields combined with free text, a tag for every text
- * term and one for every field, its values listed in it. The dropdown opens on a click, a keystroke
- * or an arrow — not on focus, so the focus the library returns to the input on Escape does not
- * reopen it. The fields come first; picking one, typing its label and a colon, or clicking its tag
- * opens its values with their hit counts. A field that takes several values ticks them and narrows
+ * The filter of a list: values of predefined fields combined with free text, a tag for every term —
+ * a text, or a condition on a field with its values listed in it. The dropdown opens on a click, a
+ * keystroke or an arrow — not on focus, so the focus the library returns to the input on Escape does
+ * not reopen it. The fields come first; picking one or typing its label and a colon opens its values
+ * with their hit counts for a new condition, which is added to the ones the query holds, on the same
+ * field or another; clicking a tag opens the values of its condition, to change it. A field that takes several values ticks them and narrows
  * nothing until they are applied — Enter or the Apply button; a single-choice field takes the value
  * picked. Enter in the input applies what is ticked, takes the value named by typing when nothing
  * is, or adds typed text as a tag when no field is entered. The ref is the text input's.
@@ -126,7 +134,8 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
     const [activeOption, setActiveOption] = useState<string | null>(null);
     const [announcement, setAnnouncement] = useState({ text: '', key: 0 });
     const [draft, setDraft] = useState<TextTerm>();
-    const [fromTag, setFromTag] = useState(false);
+    const [target, setTarget] = useState<EditTarget>();
+    const [session, setSession] = useState(0);
     const [focusList, setFocusList] = useState(false);
 
     const t = usePhrases(filterInputPhrases);
@@ -145,7 +154,7 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
     const held =
       draft !== undefined && value.some((term) => sameTerm(term, draft)) ? draft : undefined;
     const committed = held === undefined ? value : value.filter((term) => !sameTerm(term, held));
-    const tags = termGroups(committed);
+    const tags = committed;
     const searchDelay =
       autoSearch === false ? undefined : autoSearch === true ? AUTO_SEARCH_DELAY : autoSearch;
 
@@ -156,10 +165,31 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
     const offeredGroups =
       field === undefined ? [] : groupedValues(matchingValues(field.values, text));
     const offeredValues = offeredGroups.flatMap(({ values }) => values);
-    const picked = field === undefined ? undefined : valuesOf(committed, field.id);
+    // The tag whose values are open. A field entered any other way is a new condition, with nothing
+    // picked yet. The tag is the one at the index it was opened at, as long as it holds what it held
+    // then: a query changed from outside may have another condition there, and that one is not to
+    // be changed in its place. An equal one would pass for it, so where the tags are not the ones
+    // the component knew and the condition is held more than once, the tag counts as gone.
+    const opened = target === undefined ? undefined : committed[target.index];
+    const repeated = (query: FilterQuery, term: FieldTerm): boolean =>
+      query.filter((held) => sameTerm(held, term)).length > 1;
+    const edited =
+      field !== undefined &&
+      target !== undefined &&
+      opened !== undefined &&
+      isFieldTerm(opened) &&
+      opened.field === field.id &&
+      sameTerm(opened, target.term) &&
+      (sameQuery(committed, target.query) ||
+        !(repeated(committed, target.term) || repeated(target.query, target.term)))
+        ? opened
+        : undefined;
+    const editedIndex = edited === undefined ? undefined : target?.index;
+    const lost = target !== undefined && edited === undefined;
+    const picked = field === undefined ? undefined : new Set(edited?.values);
     // The values stage always has something to say — a value, "no matches", the field's notice.
     const inert = disabled || readOnly;
-    const shown = !inert && open && (stage === 'values' || offeredFields.length > 0);
+    const shown = !inert && !lost && open && (stage === 'values' || offeredFields.length > 0);
     const active = !inert && (value.length > 0 || text.length > 0 || field !== undefined);
 
     // ? The library highlights an option only while it has the focus, so from the input Enter would act
@@ -184,12 +214,14 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
       `${label}:`,
     ];
 
-    // ! Memoized on the field and the values it holds, not on the query: the library takes a new
-    // ! array for a new selection and drops what was ticked. Another field is one, another tag taken
-    // ! back is not. The key is the values in the order the query holds them, which Apply keeps.
+    // ! Memoized on the entering of the field and the values the tag held when it was opened, not on
+    // ! the query or the tag's index: the library takes a new array for a new selection and drops
+    // ! what was ticked. A field entered again is one; another tag taken back is not, though it moves
+    // ! this one, nor are the same values handed back in another order. The values are in the order
+    // ! the query held them, which Apply keeps.
     const heldIds =
       staged && fieldId !== undefined
-        ? JSON.stringify([fieldId, ...valuesOf(value, fieldId)])
+        ? JSON.stringify([String(session), ...(target?.term.values ?? [])])
         : undefined;
     const selection = useMemo(
       () =>
@@ -199,18 +231,12 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
       [heldIds],
     );
 
-    const nameOf = (group: TermGroup): string => {
-      const { field: fieldName, value: valueName } = groupLabel(group, fields, separator);
+    const nameOf = (term: FilterTerm): string => {
+      const { field: fieldName, value: valueName } = termLabel(term, fields, separator);
       return fieldName === undefined
         ? valueName
         : t('enonic.uiKit.filterInput.term', fieldName, valueName);
     };
-
-    const valuesGroup = (owner: FilterField, values: readonly string[]): TermGroup => ({
-      kind: 'field',
-      field: owner.id,
-      values,
-    });
 
     // The committed terms, with the input's own text put back behind them.
     const emit = (terms: FilterQuery): void => {
@@ -261,10 +287,20 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
       setOpen(false);
       if (fieldId !== undefined) {
         setFieldId(undefined);
-        setFromTag(false);
+        setTarget(undefined);
         setText('');
       }
     }, [inert]);
+
+    // The tag being changed is gone from where it was: there is nothing left to apply to.
+    useEffect(() => {
+      if (lost) {
+        setFieldId(undefined);
+        setTarget(undefined);
+        setText('');
+        setOpen(false);
+      }
+    }, [lost]);
 
     const focusInput = (): void => {
       inputRef.current?.focus();
@@ -281,9 +317,10 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
 
     const enterField = (next: FilterField | undefined, typed = ''): void => {
       setFieldId(next?.id);
-      setFromTag(false);
+      setTarget(undefined);
       setText(typed);
       if (next !== undefined) {
+        setSession((previous) => previous + 1);
         setActiveOption(null);
         openList();
       }
@@ -306,40 +343,61 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
     };
 
     const remove = (index: number): void => {
-      const group = tags[index];
-      if (group === undefined) {
+      const term = tags[index];
+      if (term === undefined) {
         return;
       }
 
-      emit(
-        group.kind === 'text'
-          ? committed.filter((term) => !sameTerm(term, group.term))
-          : withoutField(committed, group.field),
-      );
-      announce(t('enonic.uiKit.filterInput.removed', nameOf(group)));
+      // The tag being changed follows the tags that are left, with what is ticked for it; taken
+      // back itself, it leaves nothing to change.
+      const next = withoutTerm(committed, index);
+      if (target !== undefined && index === target.index) {
+        enterField(undefined);
+        setOpen(false);
+      } else if (target !== undefined) {
+        setTarget({
+          ...target,
+          index: index < target.index ? target.index - 1 : target.index,
+          query: next,
+        });
+      }
+      emit(next);
+      announce(t('enonic.uiKit.filterInput.removed', nameOf(term)));
     };
 
-    // The entered field's values become these, said as what happened to the field as a whole.
+    // The values applied for the entered field. Opened from a tag, they replace that condition's,
+    // and none takes it out. Otherwise they are a new condition, added to whatever the query holds
+    // for the field, the very same one included.
     const applyValues = (ids: readonly string[]): void => {
       if (field === undefined) {
         return;
       }
 
-      const next = withFieldValues(committed, field.id, ids);
-      if (sameQuery(next, committed)) {
+      if (lost) {
         return;
       }
 
-      const before = nameOf(valuesGroup(field, [...(picked ?? [])]));
-      const after = nameOf(valuesGroup(field, ids));
-      emit(next);
-      announce(
-        picked === undefined || picked.size === 0
-          ? t('enonic.uiKit.filterInput.added', after)
-          : ids.length === 0
-            ? t('enonic.uiKit.filterInput.removed', before)
-            : t('enonic.uiKit.filterInput.replaced', before, after),
-      );
+      const [first, ...rest] = ids;
+      const term = first === undefined ? undefined : fieldTerm(field.id, first, ...rest);
+      if (edited === undefined || editedIndex === undefined) {
+        if (term !== undefined) {
+          emit([...committed, term]);
+          announce(t('enonic.uiKit.filterInput.added', nameOf(term)));
+        }
+        return;
+      }
+
+      const before = nameOf(edited);
+      if (term === undefined) {
+        setTarget(undefined);
+        emit(withoutTerm(committed, editedIndex));
+        announce(t('enonic.uiKit.filterInput.removed', before));
+      } else if (!sameTerm(term, edited)) {
+        const next = withTermAt(committed, editedIndex, term);
+        setTarget({ index: editedIndex, term, query: next });
+        emit(next);
+        announce(t('enonic.uiKit.filterInput.replaced', before, nameOf(term)));
+      }
     };
 
     // One value taken at once, with nothing to apply: a single-choice field swaps its value, and
@@ -495,11 +553,23 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
     // Space, Backspace or Delete takes the tag back; a tag with nothing to open has the cross alone.
     // Unlike there, ArrowDown is not a step right: a field's tag has a list under it, and the key
     // opens it, from the label or the cross.
-    const ownerOf = (group: TermGroup): FilterField | undefined =>
-      inert || group.kind === 'text' ? undefined : fields.find(({ id }) => id === group.field);
+    const ownerOf = (term: FilterTerm): FilterField | undefined =>
+      inert || !isFieldTerm(term) ? undefined : fields.find(({ id }) => id === term.field);
 
-    const stops = tags.flatMap((group, index) =>
-      ownerOf(group) === undefined ? [`remove:${index}`] : [`label:${index}`, `remove:${index}`],
+    const stops = tags.flatMap((term, index) =>
+      ownerOf(term) === undefined ? [`remove:${index}`] : [`label:${index}`, `remove:${index}`],
+    );
+
+    // Stable while a condition's values change; conditions on one field are told apart by their order.
+    const tagKeys = tags.map((term, index) =>
+      isFieldTerm(term)
+        ? JSON.stringify([
+            term.kind,
+            term.field,
+            tags.slice(0, index).filter((prior) => isFieldTerm(prior) && prior.field === term.field)
+              .length,
+          ])
+        : termKey(term),
     );
 
     const registerStop =
@@ -524,23 +594,31 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
 
     const handleArrowLeft = (): boolean => focusStop(stops[stops.length - 1]);
 
-    // A field opened from its tag lists its values under the tag, not under the caret.
+    // A condition opened from its tag lists its values under the tag, not under the caret.
     // Values opened from a tag, or from a field picked in the list, are worked in the list: only a
     // field named by typing keeps the focus in the input.
-    const editField = (owner: FilterField): void => {
-      enterField(owner);
-      setFromTag(true);
+    const editTerm = (owner: FilterField, index: number): void => {
+      const term = committed[index];
+      if (term === undefined || !isFieldTerm(term)) {
+        return;
+      }
+
+      // The tag already open keeps what is ticked for it.
+      if (index !== editedIndex) {
+        enterField(owner);
+        setTarget({ index, term, query: committed });
+      }
+      openList();
       setFocusList(true);
     };
 
-    const anchoredTag = fromTag && fieldId !== undefined ? fieldId : undefined;
+    const anchoredTag = editedIndex;
     // ! Found in the DOM, not kept in a ref: React attaches a ref after the anchor's layout effect ran.
     const popupTarget = (box: HTMLElement): HTMLElement | null =>
       (anchoredTag === undefined
         ? undefined
-        : [...box.querySelectorAll<HTMLElement>('[data-filter-field]')].find(
-            (tag) => tag.dataset.filterField === anchoredTag,
-          )) ?? controlRef.current;
+        : box.querySelector<HTMLElement>(`[data-filter-term="${anchoredTag}"]`)) ??
+      controlRef.current;
 
     const handleStopKeyDown =
       (stop: string, index: number) =>
@@ -550,8 +628,8 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
         }
 
         const at = stops.indexOf(stop);
-        const group = tags[index];
-        const owner = group === undefined ? undefined : ownerOf(group);
+        const term = tags[index];
+        const owner = term === undefined ? undefined : ownerOf(term);
         if (event.key === 'ArrowLeft') {
           event.preventDefault();
           focusStop(stops[at - 1]);
@@ -562,7 +640,7 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
           }
         } else if (event.key === 'ArrowDown' && owner !== undefined) {
           event.preventDefault();
-          editField(owner);
+          editTerm(owner, index);
         } else if (event.key === 'Escape') {
           event.preventDefault();
           focusInput();
@@ -647,22 +725,23 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
 
           {/* Only this middle wraps; the cross stays on the first line, at the edge. */}
           <div className="flex min-h-9 min-w-0 flex-1 flex-wrap content-center items-center gap-x-2 gap-y-1.5 pl-1.5">
-            {tags.map((group, index) => {
-              const { field: fieldName, value: valueName } = groupLabel(group, fields, separator);
+            {tags.map((term, index) => {
+              const { field: fieldName, value: valueName } = termLabel(term, fields, separator);
               const prefix =
                 fieldName === undefined ? undefined : (
                   <Tag.Prefix>{t('enonic.uiKit.filterInput.fieldPrefix', fieldName)}</Tag.Prefix>
                 );
-              const owner = ownerOf(group);
-              const opened = shown && group.kind === 'field' && group.field === fieldId;
+              const owner = ownerOf(term);
+              const expanded = shown && index === editedIndex;
 
               return (
                 <Tag
-                  key={groupKey(group)}
-                  data-filter-field={group.kind === 'field' ? group.field : undefined}
+                  key={tagKeys[index]}
+                  data-filter-term={index}
+                  data-filter-field={isFieldTerm(term) ? term.field : undefined}
                   disabled={disabled}
                   // The tag whose values are open wears the ring the library gives a tag in hand.
-                  className={cn(opened && 'ring-1')}
+                  className={cn(expanded && 'ring-1')}
                 >
                   {owner === undefined ? (
                     <>
@@ -675,12 +754,12 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
                       as="button"
                       ref={registerStop(`label:${index}`)}
                       tabIndex={-1}
-                      aria-label={t('enonic.uiKit.filterInput.edit', nameOf(group))}
+                      aria-label={t('enonic.uiKit.filterInput.edit', nameOf(term))}
                       aria-haspopup="listbox"
-                      aria-expanded={opened}
+                      aria-expanded={expanded}
                       onKeyDown={handleStopKeyDown(`label:${index}`, index)}
                       onClick={() => {
-                        editField(owner);
+                        editTerm(owner, index);
                       }}
                       className="-my-0.75 -ml-2.5 flex min-w-0 cursor-pointer items-center gap-1.5 py-0.75 pl-2.5 font-normal"
                     >
@@ -693,7 +772,7 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
                       ref={registerStop(`remove:${index}`)}
                       tabIndex={-1}
                       onKeyDown={handleStopKeyDown(`remove:${index}`, index)}
-                      aria-label={t('enonic.uiKit.filterInput.remove', nameOf(group))}
+                      aria-label={t('enonic.uiKit.filterInput.remove', nameOf(term))}
                       disabled={disabled}
                       onClick={() => {
                         remove(index);
@@ -718,7 +797,9 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
                   <FilterTextInput
                     inputRef={composedRef}
                     text={text}
-                    placeholder={field === undefined ? placeholder : valuePlaceholder}
+                    placeholder={
+                      tags.length > 0 ? '' : field === undefined ? placeholder : valuePlaceholder
+                    }
                     // The field the values belong to is in the name, since the prefix beside the
                     // input is not associated with it.
                     label={
@@ -759,11 +840,11 @@ const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
             {/*
               ? `width: auto` undoes the anchor's width the library sets inline; the list sizes to its labels.
               ? No margin in place of the library's 8px gap: the anchor is as tall as the box, so the
-              ? popup opens clear of the box's focus ring. Keyed by what it is under: the library places a popup
+              ? popup opens clear of the box's focus ring. Keyed by what it was opened under: the library places a popup
               ? when it opens, and a list that moves from the input to a tag has to be placed again.
             */}
             <Combobox.Popup
-              key={anchoredTag === undefined ? 'input' : `tag:${anchoredTag}`}
+              key={anchoredTag === undefined ? 'input' : `tag:${session}`}
               style={{ width: 'auto' }}
               className="max-w-md min-w-72 data-[side=bottom]:mt-0 data-[side=top]:mt-0"
             >

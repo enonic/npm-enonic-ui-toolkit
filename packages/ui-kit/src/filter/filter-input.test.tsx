@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, waitFor, within } from '@testing-library/preact';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/preact';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { type ReactElement, useEffect, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -43,6 +43,8 @@ type HarnessProps = {
   initial?: FilterQuery;
   autoSearch?: boolean | number;
   onChange?: (query: FilterQuery) => void;
+  /** Hands out the setter of the query, for a change that comes from outside with no click. */
+  expose?: (set: (query: FilterQuery) => void) => void;
 };
 
 const Harness = ({
@@ -50,8 +52,10 @@ const Harness = ({
   initial = EMPTY_FILTER,
   autoSearch,
   onChange,
+  expose,
 }: HarnessProps): ReactElement => {
   const [query, setQuery] = useState<FilterQuery>(initial);
+  expose?.(setQuery);
 
   return (
     <div>
@@ -145,6 +149,23 @@ describe('FilterInput', () => {
 
       await user.click(input);
       expect(listbox()).toBeNull();
+    });
+  });
+
+  describe('placeholder', () => {
+    it('invites a search only while the filter holds no tag', async () => {
+      const { user, input } = mount();
+      expect(input.placeholder).toBe('Search users');
+
+      await user.type(input, 'alice{Enter}');
+      expect(input.placeholder).toBe('');
+      expect(attr(input, 'aria-label')).toBe('Search users');
+
+      await user.type(input, 'ID provider:');
+      expect(input.placeholder).toBe('');
+
+      await user.click(screen.getByRole('button', { name: 'Clear the filter' }));
+      expect(input.placeholder).toBe('Search users');
     });
   });
 
@@ -309,8 +330,8 @@ describe('FilterInput', () => {
         fields: [ID_PROVIDER, twin],
         onChange,
         initial: [
-          { kind: 'field', field: 'idProvider', value: 'ldap' },
-          { kind: 'field', field: 'twin', value: 'ldap' },
+          { kind: 'field', field: 'idProvider', values: ['ldap'] },
+          { kind: 'field', field: 'twin', values: ['ldap'] },
         ],
       });
 
@@ -334,10 +355,7 @@ describe('FilterInput', () => {
       const { user } = mount({
         fields: [field],
         onChange,
-        initial: [
-          { kind: 'field', field: 'idProvider', value: 'ldap' },
-          { kind: 'field', field: 'idProvider', value: 'entraid' },
-        ],
+        initial: [{ kind: 'field', field: 'idProvider', values: ['ldap', 'entraid'] }],
       });
 
       await user.click(
@@ -346,9 +364,7 @@ describe('FilterInput', () => {
       await user.click(screen.getByRole('option', { name: /First by id/ }));
       await user.click(apply());
       expect(onChange).toHaveBeenLastCalledWith([
-        { kind: 'field', field: 'idProvider', value: 'ldap' },
-        { kind: 'field', field: 'idProvider', value: 'entraid' },
-        { kind: 'field', field: 'idProvider', value: 'aaa' },
+        { kind: 'field', field: 'idProvider', values: ['ldap', 'entraid', 'aaa'] },
       ]);
     });
 
@@ -358,7 +374,9 @@ describe('FilterInput', () => {
         .mockImplementation(function rect(this: HTMLElement) {
           return new DOMRect(0, 0, this.dataset.filterField === undefined ? 222 : 111, 10);
         });
-      const { user } = mount({ initial: [{ kind: 'field', field: 'idProvider', value: 'ldap' }] });
+      const { user } = mount({
+        initial: [{ kind: 'field', field: 'idProvider', values: ['ldap'] }],
+      });
 
       await user.click(
         screen.getByRole('button', { name: 'Change ID provider: Company directory' }),
@@ -375,7 +393,9 @@ describe('FilterInput', () => {
         .mockImplementation(function rect(this: HTMLElement) {
           return new DOMRect(0, 0, this.dataset.filterField === undefined ? 222 : width, 10);
         });
-      const { user } = mount({ initial: [{ kind: 'field', field: 'idProvider', value: 'ldap' }] });
+      const { user } = mount({
+        initial: [{ kind: 'field', field: 'idProvider', values: ['ldap'] }],
+      });
 
       await user.click(
         screen.getByRole('button', { name: 'Change ID provider: Company directory' }),
@@ -401,7 +421,7 @@ describe('FilterInput', () => {
       const { user } = mount({
         initial: [
           { kind: 'text', text: 'alice' },
-          { kind: 'field', field: 'idProvider', value: 'ldap' },
+          { kind: 'field', field: 'idProvider', values: ['ldap'] },
         ],
       });
 
@@ -481,7 +501,7 @@ describe('FilterInput', () => {
     it('opens a field from its tag with the held values ticked, and replaces them on Apply', async () => {
       const { user, tags } = mount({
         initial: [
-          { kind: 'field', field: 'idProvider', value: 'ldap' },
+          { kind: 'field', field: 'idProvider', values: ['ldap'] },
           { kind: 'text', text: 'alice' },
         ],
       });
@@ -505,28 +525,285 @@ describe('FilterInput', () => {
       ).toBeTruthy();
     });
 
-    it('opens a field picked from the list with its tag’s values ticked, and keeps one tag', async () => {
+    it('opens a field picked from the list with nothing ticked, and adds a second condition', async () => {
+      const onChange = vi.fn();
       const { user, input, tags } = mount({
-        initial: [{ kind: 'field', field: 'idProvider', value: 'ldap' }],
+        onChange,
+        initial: [{ kind: 'field', field: 'idProvider', values: ['ldap'] }],
       });
 
       await user.click(input);
       await user.click(screen.getByRole('option', { name: /ID provider/ }));
       expect(attr(screen.getByRole('option', { name: /Company directory/ }), 'aria-selected')).toBe(
-        'true',
+        'false',
+      );
+      expect(
+        attr(
+          screen.getByRole('button', { name: 'Change ID provider: Company directory' }),
+          'aria-expanded',
+        ),
+      ).toBe('false');
+
+      await user.click(screen.getByRole('option', { name: /Company directory/ }));
+      await user.click(screen.getByRole('option', { name: /Entra ID/ }));
+      await user.click(apply());
+      expect(tags()).toEqual([
+        'ID provider: Company directory',
+        'ID provider: Company directory, Entra ID',
+      ]);
+      expect(onChange).toHaveBeenLastCalledWith([
+        { kind: 'field', field: 'idProvider', values: ['ldap'] },
+        { kind: 'field', field: 'idProvider', values: ['ldap', 'entraid'] },
+      ]);
+      expect(screen.getByText('Added ID provider: Company directory, Entra ID')).toBeTruthy();
+    });
+
+    it('adds a second condition for a field named by typing', async () => {
+      const { user, input, tags } = mount({
+        initial: [{ kind: 'field', field: 'idProvider', values: ['ldap'] }],
+      });
+
+      await user.type(input, 'ID provider: entra{Enter}');
+      expect(tags()).toEqual(['ID provider: Company directory', 'ID provider: Entra ID']);
+    });
+
+    it('adds a condition equal to one the query already holds', async () => {
+      const { user, input, tags } = mount({
+        initial: [{ kind: 'field', field: 'idProvider', values: ['ldap'] }],
+      });
+
+      await user.type(input, 'ID provider:');
+      await user.click(screen.getByRole('option', { name: /Company directory/ }));
+      await user.click(apply());
+      expect(tags()).toEqual(['ID provider: Company directory', 'ID provider: Company directory']);
+
+      await user.click(screen.getAllByRole('button', { name: /^Remove ID provider/ })[0]!);
+      expect(tags()).toEqual(['ID provider: Company directory']);
+    });
+
+    it('changes the condition of the tag it was opened from, and leaves the field’s other one', async () => {
+      const { user, tags } = mount({
+        initial: [
+          { kind: 'field', field: 'idProvider', values: ['ldap'] },
+          { kind: 'text', text: 'alice' },
+          { kind: 'field', field: 'idProvider', values: ['entraid'] },
+        ],
+      });
+
+      const second = screen.getByRole('button', { name: 'Change ID provider: Entra ID' });
+      await user.click(second);
+      expect(attr(second, 'aria-expanded')).toBe('true');
+      expect(
+        attr(
+          screen.getByRole('button', { name: 'Change ID provider: Company directory' }),
+          'aria-expanded',
+        ),
+      ).toBe('false');
+      expect(attr(screen.getByRole('option', { name: /Entra ID/ }), 'aria-selected')).toBe('true');
+      expect(attr(screen.getByRole('option', { name: /Company directory/ }), 'aria-selected')).toBe(
+        'false',
       );
 
+      await user.click(screen.getByRole('option', { name: /Company directory/ }));
+      await user.click(apply());
+      expect(tags()).toEqual([
+        'ID provider: Company directory',
+        'alice',
+        'ID provider: Entra ID, Company directory',
+      ]);
+    });
+
+    it('keeps what is ticked for a tag when a tag ahead of it is taken back', async () => {
+      const { user, tags } = mount({
+        initial: [
+          { kind: 'text', text: 'alice' },
+          { kind: 'field', field: 'idProvider', values: ['ldap'] },
+        ],
+      });
+
+      await user.click(
+        screen.getByRole('button', { name: 'Change ID provider: Company directory' }),
+      );
       await user.click(screen.getByRole('option', { name: /Entra ID/ }));
+      await user.click(screen.getByRole('button', { name: 'Remove alice' }));
+      expect(attr(screen.getByRole('option', { name: /Entra ID/ }), 'aria-selected')).toBe('true');
+
       await user.click(apply());
       expect(tags()).toEqual(['ID provider: Company directory, Entra ID']);
     });
 
-    it('takes the field out when every value is unticked and applied', async () => {
-      const { user, input, tags } = mount({
-        initial: [{ kind: 'field', field: 'idProvider', value: 'ldap' }],
+    it('changes the second of two equal tags, and keeps its ticks when the first is taken back', async () => {
+      const equal = { kind: 'field', field: 'idProvider', values: ['ldap'] } as const;
+      const { user, tags } = mount({ initial: [equal, equal] });
+
+      const labels = screen.getAllByRole('button', {
+        name: 'Change ID provider: Company directory',
+      });
+      await user.click(labels[1]!);
+      expect(labels.map((label) => attr(label, 'aria-expanded'))).toEqual(['false', 'true']);
+
+      await user.click(screen.getByRole('option', { name: /Entra ID/ }));
+      await user.click(
+        screen.getAllByRole('button', { name: 'Remove ID provider: Company directory' })[0]!,
+      );
+      expect(attr(screen.getByRole('option', { name: /Entra ID/ }), 'aria-selected')).toBe('true');
+
+      await user.click(apply());
+      expect(tags()).toEqual(['ID provider: Company directory, Entra ID']);
+    });
+
+    it('keeps what is ticked when the open tag is clicked again', async () => {
+      const { user } = mount({
+        initial: [{ kind: 'field', field: 'idProvider', values: ['ldap'] }],
       });
 
-      await user.type(input, 'ID provider:');
+      const label = screen.getByRole('button', { name: 'Change ID provider: Company directory' });
+      await user.click(label);
+      await user.click(screen.getByRole('option', { name: /Entra ID/ }));
+      await user.click(label);
+      expect(attr(screen.getByRole('option', { name: /Entra ID/ }), 'aria-selected')).toBe('true');
+    });
+
+    it('closes the values when the tag they were opened from is taken back', async () => {
+      const equal = { kind: 'field', field: 'idProvider', values: ['ldap'] } as const;
+      const { user, tags } = mount({ initial: [equal, equal] });
+
+      await user.click(
+        screen.getAllByRole('button', { name: 'Change ID provider: Company directory' })[0]!,
+      );
+      await user.click(
+        screen.getAllByRole('button', { name: 'Remove ID provider: Company directory' })[0]!,
+      );
+      expect(tags()).toEqual(['ID provider: Company directory']);
+      expect(listbox()).toBeNull();
+    });
+
+    it('closes the values of a tag when the query is reset from outside', async () => {
+      let set: (query: FilterQuery) => void = () => {};
+      const { user, input } = mount({
+        initial: [{ kind: 'field', field: 'idProvider', values: ['ldap'] }],
+        expose: (setter) => {
+          set = setter;
+        },
+      });
+
+      await user.click(
+        screen.getByRole('button', { name: 'Change ID provider: Company directory' }),
+      );
+      expect(listbox()).not.toBeNull();
+
+      await act(() => set(EMPTY_FILTER));
+      await waitFor(() => expect(listbox()).toBeNull());
+      expect(attr(input, 'aria-label')).toBe('Search users');
+    });
+
+    it('never applies to another tag that an outside change moved into the place of the open one', async () => {
+      let set: (query: FilterQuery) => void = () => {};
+      const onChange = vi.fn();
+      const { user, tags } = mount({
+        onChange,
+        initial: [
+          { kind: 'text', text: 'alice' },
+          { kind: 'field', field: 'idProvider', values: ['ldap'] },
+          { kind: 'field', field: 'idProvider', values: ['entraid'] },
+        ],
+        expose: (setter) => {
+          set = setter;
+        },
+      });
+
+      await user.click(
+        screen.getByRole('button', { name: 'Change ID provider: Company directory' }),
+      );
+      await user.click(screen.getByRole('option', { name: /Entra ID/ }));
+      await act(() =>
+        set([
+          { kind: 'field', field: 'idProvider', values: ['ldap'] },
+          { kind: 'field', field: 'idProvider', values: ['entraid'] },
+        ]),
+      );
+
+      await waitFor(() => expect(listbox()).toBeNull());
+      expect(tags()).toEqual(['ID provider: Company directory', 'ID provider: Entra ID']);
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('closes the values when an outside change takes back one of two equal tags', async () => {
+      let set: (query: FilterQuery) => void = () => {};
+      const onChange = vi.fn();
+      const equal = { kind: 'field', field: 'idProvider', values: ['ldap'] } as const;
+      const { user, tags } = mount({
+        onChange,
+        initial: [equal, equal],
+        expose: (setter) => {
+          set = setter;
+        },
+      });
+
+      await user.click(
+        screen.getAllByRole('button', { name: 'Change ID provider: Company directory' })[0]!,
+      );
+      await user.click(screen.getByRole('option', { name: /Entra ID/ }));
+      await act(() => set([equal]));
+
+      await waitFor(() => expect(listbox()).toBeNull());
+      expect(tags()).toEqual(['ID provider: Company directory']);
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('keeps what is ticked when an outside change hands the same values back in another order', async () => {
+      let set: (query: FilterQuery) => void = () => {};
+      const { user, tags } = mount({
+        initial: [{ kind: 'field', field: 'idProvider', values: ['ldap', 'entraid'] }],
+        expose: (setter) => {
+          set = setter;
+        },
+      });
+
+      await user.click(
+        screen.getByRole('button', { name: 'Change ID provider: Company directory, Entra ID' }),
+      );
+      await user.click(screen.getByRole('option', { name: /Entra ID/ }));
+      await act(() => set([{ kind: 'field', field: 'idProvider', values: ['entraid', 'ldap'] }]));
+      expect(attr(screen.getByRole('option', { name: /Entra ID/ }), 'aria-selected')).toBe('false');
+
+      await user.click(apply());
+      expect(tags()).toEqual(['ID provider: Company directory']);
+    });
+
+    it('goes on with a tag that an outside change left where it was', async () => {
+      let set: (query: FilterQuery) => void = () => {};
+      const { user, tags } = mount({
+        initial: [{ kind: 'field', field: 'idProvider', values: ['ldap'] }],
+        expose: (setter) => {
+          set = setter;
+        },
+      });
+
+      await user.click(
+        screen.getByRole('button', { name: 'Change ID provider: Company directory' }),
+      );
+      await user.click(screen.getByRole('option', { name: /Entra ID/ }));
+      await act(() =>
+        set([
+          { kind: 'field', field: 'idProvider', values: ['ldap'] },
+          { kind: 'text', text: 'alice' },
+        ]),
+      );
+      expect(attr(screen.getByRole('option', { name: /Entra ID/ }), 'aria-selected')).toBe('true');
+
+      await user.click(apply());
+      expect(tags()).toEqual(['ID provider: Company directory, Entra ID', 'alice']);
+    });
+
+    it('takes the condition out when every value is unticked and applied', async () => {
+      const { user, tags } = mount({
+        initial: [{ kind: 'field', field: 'idProvider', values: ['ldap'] }],
+      });
+
+      await user.click(
+        screen.getByRole('button', { name: 'Change ID provider: Company directory' }),
+      );
       await user.click(screen.getByRole('option', { name: /Company directory/ }));
       await user.click(apply());
       expect(tags()).toEqual([]);
@@ -550,12 +827,15 @@ describe('FilterInput', () => {
       expect(onChange).not.toHaveBeenCalled();
     });
 
-    it('leaves a value the field holds alone when it is named again', async () => {
+    it('leaves a value the condition holds alone when it is named again', async () => {
       const { user, input, tags } = mount({
-        initial: [{ kind: 'field', field: 'idProvider', value: 'ldap' }],
+        initial: [{ kind: 'field', field: 'idProvider', values: ['ldap'] }],
       });
 
-      await user.type(input, 'ID provider:comp{Enter}');
+      await user.click(
+        screen.getByRole('button', { name: 'Change ID provider: Company directory' }),
+      );
+      await user.type(input, 'comp{Enter}');
       expect(tags()).toEqual(['ID provider: Company directory']);
       expect(listbox()).toBeNull();
     });
@@ -564,7 +844,7 @@ describe('FilterInput', () => {
       const onChange = vi.fn();
       const { user, input, tags } = mount({
         onChange,
-        initial: [{ kind: 'field', field: 'idProvider', value: 'ldap' }],
+        initial: [{ kind: 'field', field: 'idProvider', values: ['ldap'] }],
       });
 
       await user.type(input, 'ID provider:{Enter}');
@@ -600,21 +880,32 @@ describe('FilterInput', () => {
     });
 
     it('leaves the held value of a single-choice field alone on Enter', async () => {
-      const { user, input, tags } = mount({
-        initial: [{ kind: 'field', field: 'status', value: 'enabled' }],
+      const { user, tags } = mount({
+        initial: [{ kind: 'field', field: 'status', values: ['enabled'] }],
       });
 
-      await user.type(input, 'Status:{Enter}');
+      await user.click(screen.getByRole('button', { name: 'Change Status: Enabled' }));
+      await user.keyboard('{Enter}');
       expect(tags()).toEqual(['Status: Enabled']);
       expect(listbox()).toBeNull();
     });
 
-    it('swaps the value of a single-choice field', async () => {
+    it('adds a single-choice field a second time, with the same value or another', async () => {
       const { user, input, tags } = mount({
-        initial: [{ kind: 'field', field: 'status', value: 'enabled' }],
+        initial: [{ kind: 'field', field: 'status', values: ['enabled'] }],
       });
 
-      await user.type(input, 'Status:');
+      await user.type(input, 'Status:{Enter}');
+      await user.type(input, 'Status: dis{Enter}');
+      expect(tags()).toEqual(['Status: Enabled', 'Status: Enabled', 'Status: Disabled']);
+    });
+
+    it('swaps the value of a single-choice field', async () => {
+      const { user, input, tags } = mount({
+        initial: [{ kind: 'field', field: 'status', values: ['enabled'] }],
+      });
+
+      await user.click(screen.getByRole('button', { name: 'Change Status: Enabled' }));
       expect(attr(listbox(), 'aria-multiselectable')).toBeNull();
 
       await user.click(screen.getByRole('option', { name: /Disabled/ }));
@@ -629,15 +920,12 @@ describe('FilterInput', () => {
         ...STATUS,
         values: [...STATUS.values, { id: 'locked', label: 'Locked' }],
       };
-      const { user, input, tags } = mount({
+      const { user, tags } = mount({
         fields: [withLocked],
-        initial: [
-          { kind: 'field', field: 'status', value: 'enabled' },
-          { kind: 'field', field: 'status', value: 'disabled' },
-        ],
+        initial: [{ kind: 'field', field: 'status', values: ['enabled', 'disabled'] }],
       });
 
-      await user.type(input, 'Status:');
+      await user.click(screen.getByRole('button', { name: 'Change Status: Enabled, Disabled' }));
       await user.click(screen.getByRole('option', { name: /Locked/ }));
       expect(tags()).toEqual(['Status: Locked']);
     });
@@ -855,13 +1143,13 @@ describe('FilterInput', () => {
       const { user, input, tags } = mount({
         autoSearch: 20,
         onChange,
-        initial: [{ kind: 'field', field: 'idProvider', value: 'ldap' }],
+        initial: [{ kind: 'field', field: 'idProvider', values: ['ldap'] }],
       });
 
       await user.type(input, 'ali');
       await waitFor(() =>
         expect(onChange).toHaveBeenLastCalledWith([
-          { kind: 'field', field: 'idProvider', value: 'ldap' },
+          { kind: 'field', field: 'idProvider', values: ['ldap'] },
           { kind: 'text', text: 'ali' },
         ]),
       );
@@ -1016,9 +1304,8 @@ describe('FilterInput', () => {
     it('lists every value of a field in one tag, removed as one', async () => {
       const { user, tags } = mount({
         initial: [
-          { kind: 'field', field: 'idProvider', value: 'ldap' },
+          { kind: 'field', field: 'idProvider', values: ['ldap', 'entraid'] },
           { kind: 'text', text: 'alice' },
-          { kind: 'field', field: 'idProvider', value: 'entraid' },
         ],
       });
       expect(tags()).toEqual(['ID provider: Company directory, Entra ID', 'alice']);
@@ -1034,7 +1321,7 @@ describe('FilterInput', () => {
       const { user, input, tags } = mount({
         initial: [
           { kind: 'text', text: 'alice' },
-          { kind: 'field', field: 'idProvider', value: 'ldap' },
+          { kind: 'field', field: 'idProvider', values: ['ldap'] },
         ],
       });
       const button = (name: string): HTMLElement => screen.getByRole('button', { name });
@@ -1059,7 +1346,7 @@ describe('FilterInput', () => {
 
     it('opens the values of a field with Enter on its tag’s label', async () => {
       const { user, input } = mount({
-        initial: [{ kind: 'field', field: 'idProvider', value: 'ldap' }],
+        initial: [{ kind: 'field', field: 'idProvider', values: ['ldap'] }],
       });
 
       await user.click(input);
@@ -1079,7 +1366,7 @@ describe('FilterInput', () => {
       const { user, input } = mount({
         initial: [
           { kind: 'text', text: 'alice' },
-          { kind: 'field', field: 'idProvider', value: 'ldap' },
+          { kind: 'field', field: 'idProvider', values: ['ldap'] },
         ],
       });
 
@@ -1100,7 +1387,7 @@ describe('FilterInput', () => {
 
     it('closes the list, and leaves an opened field, when the focus walks to a tag', async () => {
       const { user, input } = mount({
-        initial: [{ kind: 'field', field: 'idProvider', value: 'ldap' }],
+        initial: [{ kind: 'field', field: 'idProvider', values: ['ldap'] }],
       });
 
       await user.click(input);
@@ -1169,7 +1456,7 @@ describe('FilterInput', () => {
       const { user, tags } = mount({
         initial: [
           { kind: 'text', text: 'alice' },
-          { kind: 'field', field: 'idProvider', value: 'ldap' },
+          { kind: 'field', field: 'idProvider', values: ['ldap'] },
         ],
         onChange,
       });

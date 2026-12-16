@@ -1,21 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  conditionsOf,
   fieldTerm,
-  groupKey,
   isFieldTerm,
+  passesField,
   sameQuery,
   sameTerm,
-  termGroups,
   termKey,
   textOf,
   textTerm,
-  toggledTerm,
-  valuesOf,
-  withFieldValues,
-  withoutField,
   withoutTerm,
   withTerm,
+  withTermAt,
   type FilterQuery,
   type FilterTerm,
 } from './filter-query';
@@ -38,21 +35,69 @@ describe('textOf', () => {
   });
 });
 
-describe('valuesOf', () => {
-  it('collects every value of one field and no other', () => {
-    expect(valuesOf(query, 'idProvider')).toEqual(new Set(['ldap', 'entraid']));
-    expect(valuesOf(query, 'scope')).toEqual(new Set(['custom']));
+describe('conditionsOf', () => {
+  it('keeps the conditions on one field apart, in the order they were added', () => {
+    const either = fieldTerm('idProvider', 'ldap', 'entraid');
+
+    expect(conditionsOf([either, alice, ldap, custom], 'idProvider')).toEqual([
+      new Set(['ldap', 'entraid']),
+      new Set(['ldap']),
+    ]);
   });
 
   it('is empty for a field the query does not narrow by', () => {
-    expect(valuesOf(query, 'application').size).toBe(0);
+    expect(conditionsOf(query, 'application')).toEqual([]);
+  });
+});
+
+describe('passesField', () => {
+  const roles: FilterQuery = [fieldTerm('role', 'a', 'b'), fieldTerm('role', 'a', 'c')];
+
+  it('passes a row that has a value from every condition on the field', () => {
+    expect(passesField(roles, 'role', 'b', 'c')).toBe(true);
+    expect(passesField(roles, 'role', 'a')).toBe(true);
+  });
+
+  it('fails a row that misses one of the conditions', () => {
+    expect(passesField(roles, 'role', 'b')).toBe(false);
+    expect(passesField(roles, 'role')).toBe(false);
+  });
+
+  it('gives the intersection for a row with one value, and nothing for conditions that exclude each other', () => {
+    const states: FilterQuery = [fieldTerm('state', 'started'), fieldTerm('state', 'stopped')];
+
+    expect(passesField(states, 'state', 'started')).toBe(false);
+    expect(passesField(states, 'state', 'stopped')).toBe(false);
+  });
+
+  it('passes every row for a field the query holds no condition on', () => {
+    expect(passesField(roles, 'state', 'started')).toBe(true);
+    expect(passesField(roles, 'state')).toBe(true);
+  });
+
+  it('reads a condition held twice as held once', () => {
+    expect(passesField([ldap, ldap], 'idProvider', 'ldap')).toBe(true);
+    expect(passesField([ldap, ldap], 'idProvider', 'entraid')).toBe(false);
+  });
+});
+
+describe('fieldTerm', () => {
+  it('holds a value given twice once', () => {
+    expect(fieldTerm('idProvider', 'ldap', 'ldap').values).toEqual(['ldap']);
   });
 });
 
 describe('sameTerm', () => {
-  it('matches a field term by field and value', () => {
+  it('matches a field term by field and values, in any order', () => {
     expect(sameTerm(ldap, fieldTerm('idProvider', 'ldap'))).toBe(true);
     expect(sameTerm(ldap, fieldTerm('scope', 'ldap'))).toBe(false);
+    expect(sameTerm(ldap, fieldTerm('idProvider', 'ldap', 'entraid'))).toBe(false);
+    expect(
+      sameTerm(
+        fieldTerm('idProvider', 'entraid', 'ldap'),
+        fieldTerm('idProvider', 'ldap', 'entraid'),
+      ),
+    ).toBe(true);
   });
 
   it('never matches a text term against a field term', () => {
@@ -62,7 +107,7 @@ describe('sameTerm', () => {
 });
 
 describe('termKey', () => {
-  it('tells terms apart the way sameTerm does', () => {
+  it('is the same for the terms sameTerm reads as equal', () => {
     expect(termKey(alice)).toBe(termKey({ kind: 'text', text: 'ALICE' }));
     expect(termKey(ldap)).not.toBe(termKey(entra));
     expect(termKey(alice)).not.toBe(termKey(fieldTerm('text', 'alice')));
@@ -115,16 +160,6 @@ describe('withTerm', () => {
   });
 });
 
-describe('toggledTerm', () => {
-  it('adds a term the query does not hold', () => {
-    expect(toggledTerm([ldap], entra)).toEqual([ldap, entra]);
-  });
-
-  it('takes out a term the query holds, wherever it is', () => {
-    expect(toggledTerm(query, entra)).toEqual([ldap, alice, custom, ward]);
-  });
-});
-
 describe('withoutTerm', () => {
   it('drops the term at an index', () => {
     expect(withoutTerm(query, 1)).toEqual([ldap, entra, custom, ward]);
@@ -135,57 +170,11 @@ describe('withoutTerm', () => {
   });
 });
 
-describe('withoutField', () => {
-  it('takes out every value of a field and nothing else', () => {
-    expect(withoutField(query, 'idProvider')).toEqual([alice, custom, ward]);
-  });
-});
+describe('withTermAt', () => {
+  it('replaces the term at an index, in place', () => {
+    const both = fieldTerm('idProvider', 'ldap', 'entraid');
 
-describe('withFieldValues', () => {
-  const guests = fieldTerm('idProvider', 'guests');
-
-  it('puts the values together where the first one stood', () => {
-    expect(withFieldValues(query, 'idProvider', ['entraid', 'guests'])).toEqual([
-      entra,
-      guests,
-      alice,
-      custom,
-      ward,
-    ]);
-  });
-
-  it('adds a field the query did not hold at the end', () => {
-    expect(withFieldValues([alice], 'idProvider', ['ldap'])).toEqual([alice, ldap]);
-  });
-
-  it('takes the field out for no values', () => {
-    expect(withFieldValues(query, 'idProvider', [])).toEqual([alice, custom, ward]);
-    expect(withFieldValues([alice], 'idProvider', [])).toEqual([alice]);
-  });
-
-  it('holds a value given twice once', () => {
-    expect(withFieldValues([], 'idProvider', ['ldap', 'ldap'])).toEqual([ldap]);
-  });
-});
-
-describe('termGroups', () => {
-  it('gathers the values of a field where the first one stands, and leaves text on its own', () => {
-    expect(termGroups(query)).toEqual([
-      { kind: 'field', field: 'idProvider', values: ['ldap', 'entraid'] },
-      { kind: 'text', term: alice },
-      { kind: 'field', field: 'scope', values: ['custom'] },
-      { kind: 'text', term: ward },
-    ]);
-  });
-
-  it('keys a field by its id alone, so the tag survives a change of its values', () => {
-    const [before] = termGroups([ldap]);
-    const [after] = termGroups([ldap, entra]);
-
-    expect(before === undefined || after === undefined).toBe(false);
-    if (before !== undefined && after !== undefined) {
-      expect(groupKey(before)).toBe(groupKey(after));
-    }
+    expect(withTermAt(query, 2, both)).toEqual([ldap, alice, both, custom, ward]);
   });
 });
 

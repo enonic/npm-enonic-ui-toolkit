@@ -4,7 +4,7 @@ import { type ReactElement, useRef, useState } from 'react';
 
 import type { FilterField } from './filter-fields';
 import { FilterInput, type FilterInputProps } from './filter-input';
-import { EMPTY_FILTER, type FilterQuery, textOf, valuesOf } from './filter-query';
+import { conditionsOf, EMPTY_FILTER, type FilterQuery, textOf } from './filter-query';
 
 const meta: Meta<typeof FilterInput> = {
   title: 'UiKit/FilterInput',
@@ -101,9 +101,19 @@ function Harness({ description, initial = EMPTY_FILTER, ...props }: HarnessProps
         <dt>Text</dt>
         <dd className="text-main">{textOf(query) || '—'}</dd>
         {fieldIds.map((id) => {
-          const values = [...valuesOf(query, id)];
+          const conditions = conditionsOf(query, id).map((values) => [...values].join(' | '));
           return (
-            <Reading key={id} name={id} value={values.length === 0 ? 'any' : values.join(' | ')} />
+            <Reading
+              key={id}
+              name={id}
+              value={
+                conditions.length === 0
+                  ? 'any'
+                  : conditions.length === 1
+                    ? (conditions[0] ?? '')
+                    : conditions.map((condition) => `(${condition})`).join(' & ')
+              }
+            />
           );
         })}
         <dt>Terms</dt>
@@ -144,11 +154,25 @@ export const MultiSelect: Story = {
       fields={[ID_PROVIDER, SCOPE, STATUS]}
       placeholder="Search users"
       initial={[
-        { kind: 'field', field: 'idProvider', value: 'ldap' },
-        { kind: 'field', field: 'idProvider', value: 'entraid' },
-        { kind: 'field', field: 'scope', value: 'system' },
+        { kind: 'field', field: 'idProvider', values: ['ldap', 'entraid'] },
+        { kind: 'field', field: 'scope', values: ['system'] },
       ]}
-      description="Every value of a field is in one tag, comma-separated, and the cross takes the whole field back. Click a tag: its values open with the held ones ticked — untick, tick others, then Apply or Enter; Escape or a click elsewhere drops the ticks. Tab from the list or the input reaches Apply once it has something to apply."
+      description="The values of one condition are in one tag, comma-separated, and the cross takes the condition back. Click a tag: its values open with the held ones ticked — untick, tick others, then Apply or Enter; Escape or a click elsewhere drops the ticks. Tab from the list or the input reaches Apply once it has something to apply."
+    />
+  ),
+};
+
+export const RepeatedField: Story = {
+  name: 'Examples / Repeated Field',
+  render: () => (
+    <Harness
+      fields={[ID_PROVIDER, SCOPE, STATUS]}
+      placeholder="Search users"
+      initial={[
+        { kind: 'field', field: 'scope', values: ['system', 'custom'] },
+        { kind: 'field', field: 'scope', values: ['project:intranet'] },
+      ]}
+      description="A field can be added more than once, and the tags are ANDed: a row passes when it has a value from every one. Click a tag to change that condition. Open the list from the input and pick Scope, or type `Scope:` — the values open with nothing ticked, and Apply adds one more Scope tag."
     />
   ),
 };
@@ -172,9 +196,9 @@ export const Prefilled: Story = {
       fields={[ID_PROVIDER, STATUS]}
       placeholder="Search users"
       initial={[
-        { kind: 'field', field: 'idProvider', value: 'ldap' },
+        { kind: 'field', field: 'idProvider', values: ['ldap'] },
         { kind: 'text', text: 'alice' },
-        { kind: 'field', field: 'status', value: 'enabled' },
+        { kind: 'field', field: 'status', values: ['enabled'] },
       ]}
       description="A query handed in: every term is a tag, labelled through the fields. The tags are one tab stop with the input: ArrowLeft at the start of the input walks onto the last cross, where Backspace or Delete takes the tag back; one more ArrowLeft is the tag's label, where Enter opens the values of its field. The right-hand cross clears everything."
     />
@@ -187,7 +211,7 @@ export const SingleChoice: Story = {
     <Harness
       fields={[STATUS]}
       placeholder="Search"
-      description="A field with `multiple: false`: one value at a time, no checkboxes and no Apply — a pick is taken at once, and picking another swaps it. Its values carry no `count`, so every one is offered in the field's own order."
+      description="A field with `multiple: false`: one value in a tag, no checkboxes and no Apply — a pick is taken at once. Click the tag and pick another value: it replaces the one held. Pick Status in the field list again: the pick adds a second Status tag. Its values carry no `count`, so every one is offered in the field's own order."
     />
   ),
 };
@@ -246,15 +270,14 @@ export const ManyTags: Story = {
       fields={[ID_PROVIDER, STATUS, SCOPE]}
       placeholder="Search"
       initial={[
-        { kind: 'field', field: 'idProvider', value: 'ldap' },
-        { kind: 'field', field: 'idProvider', value: 'entraid' },
-        { kind: 'field', field: 'status', value: 'enabled' },
-        { kind: 'field', field: 'scope', value: 'project:intranet' },
+        { kind: 'field', field: 'idProvider', values: ['ldap', 'entraid'] },
+        { kind: 'field', field: 'status', values: ['enabled'] },
+        { kind: 'field', field: 'scope', values: ['project:intranet'] },
         { kind: 'text', text: 'alice' },
         { kind: 'text', text: 'ward' },
         { kind: 'text', text: 'administrator' },
       ]}
-      description="Enough tags to wrap: only the middle wraps, the clearing cross stays on the first line, at the edge. The two ID providers share one tag."
+      description="Enough tags to wrap: only the middle wraps, the clearing cross stays on the first line, at the edge. The two ID providers are one condition, in one tag."
     />
   ),
 };
@@ -266,8 +289,8 @@ export const StaleTerms: Story = {
       fields={[ID_PROVIDER]}
       placeholder="Search users"
       initial={[
-        { kind: 'field', field: 'idProvider', value: 'okta' },
-        { kind: 'field', field: 'status', value: 'enabled' },
+        { kind: 'field', field: 'idProvider', values: ['okta'] },
+        { kind: 'field', field: 'status', values: ['enabled'] },
       ]}
       description="Terms the fields no longer offer — a provider that was removed, a field this list does not have: the tags fall back to the ids, stay readable and can still be removed."
     />
@@ -280,7 +303,7 @@ export const WithNotice: Story = {
     <Harness
       fields={[{ ...ID_PROVIDER, notice: 'ID providers could not be loaded' }]}
       placeholder="Search users"
-      initial={[{ kind: 'field', field: 'idProvider', value: 'ldap' }]}
+      initial={[{ kind: 'field', field: 'idProvider', values: ['ldap'] }]}
       description="A field with a `notice`: the values may be short or stale — here the count request failed while a picked provider goes on narrowing the list — and the field says so above them instead of looking complete."
     />
   ),
@@ -294,7 +317,7 @@ export const Disabled: Story = {
       placeholder="Search users"
       disabled
       initial={[
-        { kind: 'field', field: 'idProvider', value: 'ldap' },
+        { kind: 'field', field: 'idProvider', values: ['ldap'] },
         { kind: 'text', text: 'alice' },
       ]}
       description="`disabled`: the tags stay readable, nothing can be added, removed or cleared."
@@ -334,7 +357,7 @@ export const ReadOnly: Story = {
       placeholder="Search users"
       readOnly
       initial={[
-        { kind: 'field', field: 'idProvider', value: 'ldap' },
+        { kind: 'field', field: 'idProvider', values: ['ldap'] },
         { kind: 'text', text: 'alice' },
       ]}
       description="`readOnly`: the tags are the whole content — no input, no crosses, no clearing. Unlike `disabled`, nothing is dimmed."

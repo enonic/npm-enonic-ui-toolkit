@@ -39,18 +39,17 @@ export type { FilterInputProps } from './filter/filter-input';
 export { filterInputPhrases } from './filter/filter-input.phrases';
 export type { FilterInputPhraseKey } from './filter/filter-input.phrases';
 export {
+  conditionsOf,
   EMPTY_FILTER,
   fieldTerm,
   isFieldTerm,
   isTextTerm,
+  passesField,
   sameTerm,
   termKey,
   textOf,
   textTerm,
-  toggledTerm,
-  valuesOf,
   withoutTerm,
-  withTerm,
 } from './filter/filter-query';
 export type { FieldTerm, FilterQuery, FilterTerm, TextTerm } from './filter/filter-query';
 export { fillPhrase } from './i18n/fill-phrase';
