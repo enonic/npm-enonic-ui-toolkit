@@ -22,6 +22,7 @@ export const ComboBoxInput = ({
   onRemove,
   onMove,
   occurrences,
+  input,
   config,
   enabled,
   errors,
@@ -111,7 +112,12 @@ export const ComboBoxInput = ({
             <Combobox.Control>
               <Combobox.Search>
                 <Combobox.SearchIcon />
-                <Combobox.Input placeholder={t('enonic.inputTypes.field.optionPlaceholder')} />
+                <Combobox.Input
+                  data-mobile-focus-target
+                  aria-label={input.getLabel() || input.getName()}
+                  aria-required={occurrences.minimumBreached(selectedStrings.length) || undefined}
+                  placeholder={t('enonic.inputTypes.field.optionPlaceholder')}
+                />
                 {isMultiSelect && <Combobox.Apply label={t('enonic.inputTypes.action.apply')} />}
                 <Combobox.Toggle />
               </Combobox.Search>

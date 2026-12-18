@@ -5,6 +5,7 @@ import { ValueTypes } from '../data';
 import type { RadioButtonConfig } from '../descriptor/input-type-config';
 import { useInputTypesPhrases } from '../i18n/use-phrases';
 import type { InputTypeComponentProps } from '../types';
+import { getInputAriaRequired } from '../utils/accessibility';
 import { getFirstError } from '../utils/validation';
 import { InputLabel } from './input-label';
 
@@ -41,6 +42,8 @@ export const RadioButtonInput = ({
     <div data-component={RADIO_BUTTON_INPUT_NAME}>
       <InputLabel input={input} />
       <RadioGroup
+        aria-label={input.getLabel() || input.getName()}
+        aria-required={getInputAriaRequired(input, index)}
         name={`${input.getName()}-${index}`}
         value={stringValue}
         onValueChange={handleValueChange}

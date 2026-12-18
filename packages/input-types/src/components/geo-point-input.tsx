@@ -6,7 +6,11 @@ import { type Value, ValueTypes } from '../data';
 import type { GeoPointConfig } from '../descriptor/input-type-config';
 import { useInputTypesPhrases } from '../i18n/use-phrases';
 import type { InputTypeComponentProps } from '../types';
-import { getInputAccessibleName, handleMobileCompletionKeyDown } from '../utils/accessibility';
+import {
+  getInputAriaRequired,
+  getInputAccessibleName,
+  handleMobileCompletionKeyDown,
+} from '../utils/accessibility';
 import { displayValue } from '../utils/display-value';
 import { getFirstError } from '../utils/validation';
 
@@ -56,6 +60,7 @@ export const GeoPointInput = ({
       data-component={GEO_POINT_INPUT_NAME}
       data-mobile-focus-target
       aria-label={getInputAccessibleName(input, index)}
+      aria-required={getInputAriaRequired(input, index)}
       type="text"
       value={display}
       onChange={handleChange}

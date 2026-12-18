@@ -6,7 +6,11 @@ import { type Value, ValueTypes } from '../data';
 import type { TextLineConfig } from '../descriptor/input-type-config';
 import { useInputTypesPhrases } from '../i18n/use-phrases';
 import type { InputTypeComponentProps } from '../types';
-import { getInputAccessibleName, handleMobileCompletionKeyDown } from '../utils/accessibility';
+import {
+  getInputAriaRequired,
+  getInputAccessibleName,
+  handleMobileCompletionKeyDown,
+} from '../utils/accessibility';
 import { displayValue } from '../utils/display-value';
 import { getLangAttributes } from '../utils/lang-attributes';
 import { getFirstError } from '../utils/validation';
@@ -75,6 +79,7 @@ export const TextLineInput = ({
       data-mobile-focus-target
       {...langAttrs}
       aria-label={getInputAccessibleName(input, index)}
+      aria-required={getInputAriaRequired(input, index)}
       value={display}
       onChange={handleChange}
       onBlur={onBlur}
