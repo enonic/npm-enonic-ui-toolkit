@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 
-import { fieldTerm, isTextTerm, type FilterTerm, type TermGroup } from './filter-query';
+import { isTextTerm, type FilterTerm } from './filter-query';
 
 export type FilterValue = {
   id: string;
@@ -30,7 +30,7 @@ export type FilterField = {
   label: string;
   icon?: LucideIcon;
   values: readonly FilterValue[];
-  /** Whether several values can be picked at once, ORed; on by default. Off, a pick replaces the field's value. */
+  /** Whether several values can be picked at once, ORed; on by default. Off, a tag holds one value: a pick is taken at once, and from the tag it replaces the value held. */
   multiple?: boolean;
   /** Shown above the values: why the list may be short or stale, such as a count request that failed. */
   notice?: string;
@@ -131,31 +131,23 @@ export function fieldTyped(
     : { field: longest.field, text: text.slice(longest.prefix.length).trim() };
 }
 
-export function termLabel(term: FilterTerm, fields: readonly FilterField[]): TermLabel {
+/**
+ * What the tag of a term shows: text as it was typed, or the field once and its values joined the
+ * way the locale lists them.
+ */
+export function termLabel(
+  term: FilterTerm,
+  fields: readonly FilterField[],
+  separator: string,
+): TermLabel {
   if (isTextTerm(term)) {
     return { value: term.text };
   }
 
   const field = fields.find(({ id }) => id === term.field);
-  const value = field?.values.find(({ id }) => id === term.value);
+  const labels = term.values.map(
+    (value) => field?.values.find(({ id }) => id === value)?.label ?? value,
+  );
 
-  return { field: field?.label ?? term.field, value: value?.label ?? term.value };
-}
-
-/** What the tag of a group shows: the field once, and its values joined the way the locale lists them. */
-export function groupLabel(
-  group: TermGroup,
-  fields: readonly FilterField[],
-  separator: string,
-): TermLabel {
-  if (group.kind === 'text') {
-    return { value: group.term.text };
-  }
-
-  const labels = group.values.map((value) => termLabel(fieldTerm(group.field, value), fields));
-
-  return {
-    field: labels[0]?.field ?? group.field,
-    value: labels.map(({ value }) => value).join(separator),
-  };
+  return { field: field?.label ?? term.field, value: labels.join(separator) };
 }
