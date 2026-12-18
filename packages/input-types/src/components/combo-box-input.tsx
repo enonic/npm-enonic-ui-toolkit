@@ -5,10 +5,12 @@ import { type ReactElement, useCallback, useMemo, useState } from 'react';
 import { useValidationVisibility } from '../context/validation-visibility';
 import { type Value, ValueTypes } from '../data';
 import type { ComboBoxConfig } from '../descriptor/input-type-config';
+import { useEditAnnouncement } from '../hooks/use-edit-announcement';
 import { useInputTypesPhrases } from '../i18n/use-phrases';
 import type { SelfManagedComponentProps } from '../types';
 import { getFirstError, getOccurrenceErrorMessage } from '../utils/validation';
 import { FieldError } from './field-error';
+import { LiveAnnouncement } from './live-announcement';
 import { SortableGridList } from './sortable-grid-list';
 
 const COMBO_BOX_INPUT_NAME = 'ComboBoxInput';
@@ -23,6 +25,7 @@ export const ComboBoxInput = ({
   onMove,
   occurrences,
   config,
+  input,
   enabled,
   errors,
 }: ComboBoxInputProps): ReactElement => {
@@ -59,12 +62,19 @@ export const ComboBoxInput = ({
     .map((entry) => getFirstError(entry.validationResults, t))
     .find(Boolean);
   const fieldMessage = firstFieldError ?? (visibility !== 'all' ? occurrenceError : undefined);
+  const { markEdited, announcement } = useEditAnnouncement(input.getLabel(), fieldMessage);
   const hasErrors = occurrenceError != null || firstFieldError != null;
 
   const handleSelectionChange = useCallback(
     (newSelection: readonly string[]) => {
       setTouched(true);
       const newSet = new Set(newSelection);
+      if (
+        newSet.size !== selectedSet.size ||
+        newSelection.some((value) => !selectedSet.has(value))
+      ) {
+        markEdited();
+      }
       // Backwards, so the indices still to be removed are not shifted by the removals done.
       for (let i = values.length - 1; i >= 0; i--) {
         const current = values[i];
@@ -80,14 +90,16 @@ export const ComboBoxInput = ({
       }
       setSearchValue(undefined);
     },
-    [selectedSet, values, onAdd, onRemove],
+    [selectedSet, values, onAdd, onRemove, markEdited],
   );
   const handleRemove = useCallback(
     (index: number) => {
+      if (values[index] === undefined) return;
       setTouched(true);
+      markEdited();
       onRemove(index);
     },
-    [onRemove],
+    [onRemove, values, markEdited],
   );
 
   const keyExtractor = useCallback(
@@ -170,6 +182,7 @@ export const ComboBoxInput = ({
       )}
 
       <FieldError message={fieldMessage} />
+      <LiveAnnouncement announcement={announcement} />
     </div>
   );
 };

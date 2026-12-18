@@ -100,6 +100,7 @@ export const DoubleInput = ({
       }
       disabled={!enabled}
       error={getFirstError(errors, t)}
+      errorLive={false}
       min={config.min}
       max={config.max}
     />

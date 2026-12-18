@@ -72,7 +72,7 @@ function makeProps(overrides: Partial<ComboBoxInputProps> = {}): ComboBoxInputPr
     onMove: vi.fn(),
     occurrences: Occurrences.minmax(1, 3),
     config: { options: [{ label: 'Alpha', value: 'a' }] },
-    input: null as never,
+    input: { getLabel: () => 'Options' } as never,
     enabled: true,
     errors: [],
     ...overrides,
@@ -189,3 +189,7 @@ describe('ComboBoxInput', () => {
     });
   });
 });
+
+vi.mock('../hooks/use-edit-announcement', () => ({
+  useEditAnnouncement: () => ({ markEdited: vi.fn(), announcement: undefined }),
+}));
