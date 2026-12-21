@@ -1,3 +1,4 @@
+import { I18nProvider, Input } from '@enonic/ui';
 import type { Meta, StoryObj } from '@storybook/preact-vite';
 
 import { InputBuilder } from '../schema';
@@ -37,7 +38,51 @@ export const LabelOnly: Story = {
 
 export const RequiredLabel: Story = {
   name: 'Examples / Required Label',
-  render: () => <InputLabel input={makeInput({ label: 'Full Name', minOccurrences: 1 })} />,
+  render: () => (
+    <div className="flex w-80 flex-col gap-2">
+      <InputLabel input={makeInput({ label: 'Full Name', minOccurrences: 1 })} />
+      <Input aria-label="Full Name" aria-required />
+    </div>
+  ),
+};
+
+export const WrappingRequiredLabels: Story = {
+  name: 'Features / Wrapping required labels',
+  render: () => (
+    <div className="flex flex-wrap items-start gap-6">
+      <section aria-label="Sentence label" className="flex w-60 flex-col gap-2">
+        <InputLabel
+          input={makeInput({ label: 'Description of the content shown', minOccurrences: 1 })}
+        />
+        <Input aria-label="Description of the content shown" aria-required />
+      </section>
+      <section aria-label="Long label with action" className="flex w-60 flex-col gap-2">
+        <InputLabel
+          input={makeInput({ label: 'Organisationsnummerbestätigung', minOccurrences: 1 })}
+        >
+          <InputLabel.Action>Edit</InputLabel.Action>
+        </InputLabel>
+        <Input aria-label="Organisationsnummerbestätigung" aria-required />
+      </section>
+      <I18nProvider
+        translate={(key, { defaultValue }) =>
+          key === 'enonic.ui.requiredFieldIndicator.hint'
+            ? 'Dette feltet må fylles ut'
+            : defaultValue
+        }
+      >
+        <section aria-label="Long required translation" className="flex w-60 flex-col gap-2">
+          <InputLabel
+            input={makeInput({
+              label: 'Description of the content shown in search results',
+              minOccurrences: 1,
+            })}
+          />
+          <Input aria-label="Description of the content shown in search results" aria-required />
+        </section>
+      </I18nProvider>
+    </div>
+  ),
 };
 
 export const DescriptionOnly: Story = {
