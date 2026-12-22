@@ -2,12 +2,14 @@ import { Button } from '@enonic/ui';
 import { Plus } from 'lucide-react';
 import { type ReactElement, useCallback, useMemo, useRef, useState } from 'react';
 
+import { LiveAnnouncement } from '../components/live-announcement';
 import { SortableList } from '../components/sortable-list';
 import {
   useValidationVisibility,
   ValidationVisibilityProvider,
 } from '../context/validation-visibility';
 import type { PropertySet } from '../data';
+import { useEditAnnouncement } from '../hooks/use-edit-announcement';
 import { usePropertySetArray } from '../hooks/use-property-set-array';
 import { useSetOccurrenceManager } from '../hooks/use-set-occurrence-manager';
 import { useInputTypesPhrases } from '../i18n/use-phrases';
@@ -98,12 +100,16 @@ export const OptionSetView = ({ optionSet, propertySet }: OptionSetViewProps): R
     propertyArray,
     propertySets,
   );
+  const shownOccurrenceError =
+    validationVisibility === 'all' || setInteracted ? occurrenceError : undefined;
+  const { markEdited, announcement } = useEditAnnouncement(label, shownOccurrenceError);
   const childErrors = useOptionSetChildErrors(optionSet, propertySets);
   const serverErrors = useSetServerErrors(propertySets);
 
   const addAt = useCallback(
     (index: number, selectedName?: string) => {
       if (!state.canAdd) return;
+      markEdited();
       lastAddedIndexRef.current = index;
       const occurrence = propertyArray.addSet();
       const last = propertyArray.getSize() - 1;
@@ -116,7 +122,15 @@ export const OptionSetView = ({ optionSet, propertySet }: OptionSetViewProps): R
       scheduleScrollTo(index);
       clearSetServerErrors();
     },
-    [state.canAdd, propertyArray, optionSet, seedDefaults, scheduleScrollTo, clearSetServerErrors],
+    [
+      state.canAdd,
+      markEdited,
+      propertyArray,
+      optionSet,
+      seedDefaults,
+      scheduleScrollTo,
+      clearSetServerErrors,
+    ],
   );
   const handleAdd = useCallback(() => {
     if (!state.canAdd) return;
@@ -143,17 +157,25 @@ export const OptionSetView = ({ optionSet, propertySet }: OptionSetViewProps): R
     (index: number) => {
       if (!state.canRemove) return;
       if (remove(index)) {
+        markEdited();
         propertyArray.remove(index);
         clearSetServerErrors();
       }
     },
-    [state.canRemove, remove, propertyArray, clearSetServerErrors],
+    [state.canRemove, remove, markEdited, propertyArray, clearSetServerErrors],
   );
   const handleReset = useCallback(
     (index: number) => {
       const occurrence = propertySets[index];
       if (occurrence === undefined) return;
       const selected = occurrence.getPropertyArray(SELECTED_NAME);
+      const hasData =
+        (selected?.getSize() ?? 0) > 0 ||
+        optionSet
+          .getOptions()
+          .some((option) => (occurrence.getPropertyArray(option.getName())?.getSize() ?? 0) > 0);
+      if (!hasData) return;
+      markEdited();
       if (selected !== undefined) {
         for (let i = selected.getSize() - 1; i >= 0; i--) selected.remove(i);
       }
@@ -162,7 +184,7 @@ export const OptionSetView = ({ optionSet, propertySet }: OptionSetViewProps): R
       }
       clearSetServerErrors();
     },
-    [propertySets, optionSet, clearSetServerErrors],
+    [propertySets, optionSet, clearSetServerErrors, markEdited],
   );
   const handleMove = useCallback(
     (fromIndex: number, toIndex: number) => {
@@ -198,10 +220,9 @@ export const OptionSetView = ({ optionSet, propertySet }: OptionSetViewProps): R
         onExpandAll={handleExpandAll}
         onCollapseAll={handleCollapseAll}
         occurrences={occurrences}
-        occurrenceError={
-          validationVisibility === 'all' || setInteracted ? occurrenceError : undefined
-        }
+        occurrenceError={shownOccurrenceError}
       />
+      <LiveAnnouncement announcement={announcement} />
       {state.count > 0 && (
         <SortableList
           items={propertySets}

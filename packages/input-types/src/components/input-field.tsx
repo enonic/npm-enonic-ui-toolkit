@@ -19,15 +19,16 @@ import {
 import { computeDefaultValue } from '../descriptor/default-value';
 import { getEffectiveOccurrences } from '../descriptor/get-effective-occurrences';
 import type { OccurrenceValidationState } from '../descriptor/occurrence-manager';
-import type { ValidationResult } from '../descriptor/validation-result';
 import {
   generateProcessingToken,
   type ProcessingToken,
   type RevealOptions,
 } from '../field-registry';
+import { useEditAnnouncement } from '../hooks/use-edit-announcement';
 import { useIsMobile } from '../hooks/use-is-mobile';
 import { useOccurrenceManager } from '../hooks/use-occurrence-manager';
 import { usePropertyArray } from '../hooks/use-property-array';
+import { useInputTypesPhrases } from '../i18n/use-phrases';
 import type { Input } from '../schema';
 import type {
   InputTypeComponent,
@@ -35,10 +36,12 @@ import type {
   SelfManagedInputTypeComponent,
 } from '../types';
 import { getNextMobileFocusTarget } from '../utils/accessibility';
+import { getInputErrorDisplay } from '../utils/input-error-display';
 import { bucketServerErrorsByOccurrence, mergeServerErrors } from '../utils/server-errors';
-import { getOccurrenceError } from '../utils/validation';
+import { getOccurrenceErrorMessage } from '../utils/validation';
 import { FieldError } from './field-error';
 import { InputLabel } from './input-label';
+import { LiveAnnouncement } from './live-announcement';
 import { OccurrenceList } from './occurrence-list';
 import { UnsupportedInput } from './unsupported-input';
 
@@ -171,6 +174,7 @@ export const InputFieldResolved = ({
   enabled,
   definition,
 }: InputFieldResolvedProps): ReactElement => {
+  const t = useInputTypesPhrases();
   const generatedLabelId = usePrefixedId(undefined, 'input-label');
   const labelId = input.getLabel() ? generatedLabelId : undefined;
   const inputName = input.getName();
@@ -282,6 +286,19 @@ export const InputFieldResolved = ({
     }
   }, [values, sync, propertyArray, minFill, defaultValue]);
 
+  const filteredValidation = filterErrors(state.occurrenceValidation, visibility, touched);
+  const displayValidation = mergeServerErrors(filteredValidation, serverErrorsByOccurrence);
+  const filteredState =
+    visibility === 'all' && !hasServerErrors
+      ? state
+      : { ...state, occurrenceValidation: displayValidation };
+  const processingOccurrenceIds = new Set(processingTokensRef.current.keys());
+  const errorDisplay = getInputErrorDisplay(occurrences, filteredState, t, processingOccurrenceIds);
+  const { markEdited, announcement } = useEditAnnouncement(
+    input.getLabel(),
+    definition.mode === 'internal' ? undefined : errorDisplay.messages,
+  );
+
   const markTouched = useCallback((index: number) => {
     setTouched((prev) => {
       if (prev.has(index)) return prev;
@@ -293,6 +310,12 @@ export const InputFieldResolved = ({
 
   const handleChange = useCallback(
     (index: number, value: Value, rawValue?: string) => {
+      const occurrenceId = state.ids[index];
+      if (occurrenceId === undefined) return;
+      const previousValue = state.values[index];
+      const changed =
+        previousValue !== undefined &&
+        (!previousValue.equals(value) || (state.rawValues[index] ?? '') !== (rawValue ?? ''));
       markTouched(index);
       if (rawValueMap != null) {
         let raws = rawValueMap.get(inputName);
@@ -309,6 +332,7 @@ export const InputFieldResolved = ({
           : value;
       set(index, stored, rawValue);
       propertyArray.set(index, stored);
+      if (changed) markEdited([occurrenceId, 'occurrences']);
       if (serverErrorsByOccurrence.has(index)) {
         const occurrencePath = PropertyPath.fromParent(
           propertySet.getPropertyPath(),
@@ -318,6 +342,10 @@ export const InputFieldResolved = ({
       }
     },
     [
+      state.ids,
+      state.values,
+      state.rawValues,
+      markEdited,
       markTouched,
       rawValueMap,
       inputName,
@@ -337,15 +365,27 @@ export const InputFieldResolved = ({
     (value?: Value) => {
       const newValue = value ?? defaultValue;
       if (!add(newValue)) return;
+      const newOccurrenceId = getOccurrenceIds().at(-1)!;
+      markEdited([newOccurrenceId, 'occurrences']);
       propertyArray.add(newValue);
       if (hasServerErrors) serverErrors?.clearField(fieldDataPath);
     },
-    [add, propertyArray, defaultValue, hasServerErrors, serverErrors, fieldDataPath],
+    [
+      add,
+      getOccurrenceIds,
+      markEdited,
+      propertyArray,
+      defaultValue,
+      hasServerErrors,
+      serverErrors,
+      fieldDataPath,
+    ],
   );
 
   const handleRemove = useCallback(
     (index: number) => {
       if (!remove(index)) return;
+      markEdited(['occurrences']);
       setTouched((prev) => removeTouchedIndex(prev, index));
       const raws = rawValueMap?.get(inputName);
       if (rawValueMap != null && raws !== undefined)
@@ -353,7 +393,16 @@ export const InputFieldResolved = ({
       propertyArray.remove(index);
       if (hasServerErrors) serverErrors?.clearField(fieldDataPath);
     },
-    [remove, rawValueMap, inputName, propertyArray, hasServerErrors, serverErrors, fieldDataPath],
+    [
+      remove,
+      markEdited,
+      rawValueMap,
+      inputName,
+      propertyArray,
+      hasServerErrors,
+      serverErrors,
+      fieldDataPath,
+    ],
   );
 
   const handleMove = useCallback(
@@ -369,13 +418,6 @@ export const InputFieldResolved = ({
     },
     [move, rawValueMap, inputName, propertyArray, hasServerErrors, serverErrors, fieldDataPath],
   );
-
-  const filteredValidation = filterErrors(state.occurrenceValidation, visibility, touched);
-  const displayValidation = mergeServerErrors(filteredValidation, serverErrorsByOccurrence);
-  const filteredState =
-    visibility === 'all' && !hasServerErrors
-      ? state
-      : { ...state, occurrenceValidation: displayValidation };
 
   const handleMobileComplete = useCallback(
     (index: number, element: HTMLElement): void => {
@@ -561,10 +603,7 @@ export const InputFieldResolved = ({
       const Component = definition.component;
       const occurrenceId = state.ids[0];
       const processing = isOccurrenceProcessing(occurrenceId);
-      const fieldErrors = displayValidation[0]?.validationResults ?? [];
-      const occurrenceError = getOccurrenceError(occurrences, filteredValidation);
-      const allErrors: ValidationResult[] =
-        occurrenceError === undefined ? fieldErrors : [...fieldErrors, occurrenceError];
+      const allErrors = errorDisplay.errors[0] ?? [];
       return (
         <div data-component={INPUT_FIELD_NAME}>
           <Component
@@ -587,6 +626,7 @@ export const InputFieldResolved = ({
                 : undefined
             }
           />
+          <LiveAnnouncement announcement={announcement} />
         </div>
       );
     }
@@ -595,8 +635,10 @@ export const InputFieldResolved = ({
       const Component = definition.component;
       // A selector does not seed entries, so `interactive` cannot suppress the min breach of an
       // empty field; it shows on `all` only, as a text input's does.
-      const occurrenceError =
-        visibility === 'all' ? getOccurrenceError(occurrences, filteredValidation) : undefined;
+      const occurrenceErrorMessage =
+        visibility === 'all'
+          ? getOccurrenceErrorMessage(occurrences, filteredValidation, t)
+          : undefined;
       return (
         <div data-component={INPUT_FIELD_NAME} className="flex flex-col">
           <InputLabel className="mb-2" input={input} labelId={labelId} />
@@ -614,16 +656,15 @@ export const InputFieldResolved = ({
             dataPath={fieldPropertyPath}
             enabled={enabled}
             errors={displayValidation}
+            occurrenceErrorMessage={occurrenceErrorMessage}
           />
-          <FieldError className="mt-2" error={occurrenceError} />
+          <FieldError className="mt-2" message={occurrenceErrorMessage} />
         </div>
       );
     }
 
     case 'list': {
       const Component = definition.component;
-      // A fresh set per render: the keys live in a ref, so the prop reflects acquire and release.
-      const processingOccurrenceIds = new Set(processingTokensRef.current.keys());
       return (
         <div data-component={INPUT_FIELD_NAME}>
           <OccurrenceList.Root
@@ -643,6 +684,7 @@ export const InputFieldResolved = ({
             getInputRef={getInputRefCallback}
             highlight={highlightTrigger}
           />
+          <LiveAnnouncement announcement={announcement} />
         </div>
       );
     }

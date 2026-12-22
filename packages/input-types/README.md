@@ -90,6 +90,56 @@ Every text the components render is a key under `enonic.inputTypes.*` with an En
 `comparePhrases` from `@enonic/ui-utils` tells it which keys its bundle lacks. The components have
 stories: `pnpm storybook` at the workspace root.
 
+### Validation announcements
+
+A user edit that produces or changes a visible error announces the field label and the error
+once, after a 500 ms pause. Correcting a value and breaking it again repeats the error. Opening
+the form, saving, server errors, external value updates and blur without an edit stay silent.
+Save feedback and focusing the first invalid field belong to the application.
+
+`FieldError` only displays an error and accepts native `div` props, including an `id` for
+`aria-describedby`. Custom input types can use `useEditAnnouncement` with the same messages they
+render, and keep `LiveAnnouncement` mounted next to the field, including inside modal dialogs:
+
+```tsx
+const { markEdited, announcement } = useEditAnnouncement(label, message);
+
+<>
+  <Input
+    label={label}
+    value={value}
+    error={message}
+    errorLive={false}
+    onChange={(event) => {
+      markEdited();
+      setValue(event.currentTarget.value);
+    }}
+  />
+  <LiveAnnouncement announcement={announcement} />
+</>;
+```
+
+Mark only user edits. For several errors, pass a record keyed by stable occurrence IDs.
+`markEdited(keys?: readonly string[]): void` limits announcements to the supplied keys for the
+next commit; `markEdited()` permits every key. Multiple scoped calls before one commit merge
+their keys, and an unrestricted call takes precedence. An empty key array permits no message.
+The hook records the full message map on every commit, including keys outside the edit scope.
+
+For a value change, call `markEdited([occurrenceId, 'occurrences'])`, where `occurrences` is the
+message map's count-error key. Adding includes the new occurrence ID and the count-error key;
+removing includes only the count-error key. Reordering does not mark an edit. Single-message
+consumers can continue calling `markEdited()` as in the example above.
+
+The first changed, non-empty message in the edit scope is spoken. Pending speech is canceled
+when that message changes or disappears, including during a silent update. Correcting another
+occurrence preserves pending speech while its message remains visible. `LiveAnnouncement` stays
+inside the field's DOM subtree and debounces repeated edits; it never portals to `document.body`.
+
+Internal-mode components receive an optional `occurrenceErrorMessage`: the count error that
+`InputField` renders under `all`. Include it as a fallback in the hook's messages, as in
+`useEditAnnouncement(label, fieldMessage ?? occurrenceErrorMessage)`, so the announcement uses
+the text the parent displays. The component continues rendering its own `fieldMessage`.
+
 ## The form
 
 `FormRenderer` renders a whole form over one property set, item by item as its `kind` says: an

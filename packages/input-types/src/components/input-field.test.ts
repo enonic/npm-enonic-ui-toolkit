@@ -90,6 +90,7 @@ vi.mock('../hooks/use-occurrence-manager', () => ({
 }));
 
 vi.mock('../utils/validation', () => ({
+  getFirstError: vi.fn(() => undefined),
   getOccurrenceError: vi.fn(() => undefined),
   getOccurrenceErrorMessage: vi.fn(() => undefined),
 }));
@@ -150,7 +151,8 @@ function makeManagerState(value = ValueTypes.STRING.newValue('hello')) {
 type VNode = { type: unknown; props: Record<string, any> };
 
 function getOnlyChild(element: { props: { children: unknown } }): VNode {
-  return element.props.children as VNode;
+  const children = element.props.children;
+  return (Array.isArray(children) ? children[0] : children) as VNode;
 }
 
 function getChildAt(element: { props: { children: unknown } }, index: number): VNode {
@@ -1199,3 +1201,7 @@ describe('InputField', () => {
     });
   });
 });
+
+vi.mock('../hooks/use-edit-announcement', () => ({
+  useEditAnnouncement: () => ({ markEdited: vi.fn(), announcement: undefined }),
+}));

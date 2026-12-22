@@ -71,6 +71,8 @@ export type SelfManagedComponentProps<C extends InputTypeConfig = InputTypeConfi
   dataPath?: PropertyPath;
   enabled: boolean;
   errors: OccurrenceManagerState['occurrenceValidation'];
+  /** Count error rendered by InputField under `all`, shared so announcements match its text. */
+  occurrenceErrorMessage?: string;
 };
 
 export type SelfManagedInputTypeComponent<C extends InputTypeConfig = InputTypeConfig> =

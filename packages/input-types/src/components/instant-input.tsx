@@ -179,6 +179,7 @@ export const InstantInput = ({
           }
           disabled={!enabled}
           error={getFirstError(errors, t)}
+          errorLive={false}
           endAddon={
             <div className="flex h-full w-11 items-center justify-center bg-transparent">
               <DatePicker.Trigger

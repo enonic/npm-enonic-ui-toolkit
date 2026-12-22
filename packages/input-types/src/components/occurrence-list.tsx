@@ -5,11 +5,10 @@ import { type ReactElement, type ReactNode, useCallback } from 'react';
 import type { Value } from '../data';
 import type { InputTypeConfig } from '../descriptor/input-type-config';
 import type { OccurrenceManagerState } from '../descriptor/occurrence-manager';
-import type { ValidationResult } from '../descriptor/validation-result';
 import { useInputTypesPhrases } from '../i18n/use-phrases';
 import type { Input } from '../schema';
 import type { InputTypeComponent } from '../types';
-import { getFirstError, getOccurrenceError } from '../utils/validation';
+import { getInputErrorDisplay } from '../utils/input-error-display';
 import { FieldError } from './field-error';
 import { InputLabel } from './input-label';
 import { SortableGridList } from './sortable-grid-list';
@@ -163,6 +162,7 @@ const OccurrenceListRoot = <C extends InputTypeConfig = InputTypeConfig>({
   };
   const t = useInputTypesPhrases();
   const occurrences = input.getOccurrences();
+  const errorDisplay = getInputErrorDisplay(occurrences, state, t, processingOccurrenceIds);
   const min = occurrences.getMinimum();
   const max = occurrences.getMaximum();
   // Not multiple: a maximum of 1, required or not, renders one bare input with no add or remove.
@@ -181,11 +181,7 @@ const OccurrenceListRoot = <C extends InputTypeConfig = InputTypeConfig>({
 
     // An occurrence error and field errors are exclusive, so both go in one list the component
     // renders through its own error display.
-    const occurrenceError = getOccurrenceError(occurrences, state.occurrenceValidation);
-    const allErrors: ValidationResult[] =
-      occurrenceError === undefined
-        ? errors.validationResults
-        : [...errors.validationResults, occurrenceError];
+    const allErrors = errorDisplay.errors[0] ?? [];
 
     return (
       <div data-component={OCCURRENCE_LIST_NAME} className="grid gap-y-2">
@@ -224,7 +220,7 @@ const OccurrenceListRoot = <C extends InputTypeConfig = InputTypeConfig>({
       config,
       input,
       enabled,
-      errors,
+      errors: { ...errors, validationResults: errorDisplay.errors[index] ?? [] },
       // The schema minimum says whether a remove is allowed; never removing the last visible
       // input is the policy on top of it.
       showRemove: state.canRemove && state.values.length > 1 && !isFixed,
@@ -253,10 +249,10 @@ const OccurrenceListRoot = <C extends InputTypeConfig = InputTypeConfig>({
     />
   );
 
-  const occurrenceError = getOccurrenceError(occurrences, state.occurrenceValidation);
+  const occurrenceError = errorDisplay.occurrenceError;
   const footer = (occurrenceError !== undefined || addButton) && (
     <div className="flex items-start gap-x-2">
-      <FieldError className="flex-1" error={occurrenceError} />
+      <FieldError className="flex-1" message={errorDisplay.messages.occurrences} />
       {addButton}
     </div>
   );
@@ -285,9 +281,7 @@ const OccurrenceListRoot = <C extends InputTypeConfig = InputTypeConfig>({
           renderItem={({ index, isMovable }) => {
             const props = contentProps(index);
             if (props === undefined) return null;
-            const fieldError = props.processing
-              ? undefined
-              : getFirstError(props.errors.validationResults, t);
+            const fieldError = errorDisplay.messages[state.ids[index] ?? ''];
             return (
               <>
                 <OccurrenceListItemContent
