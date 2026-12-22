@@ -1,3 +1,4 @@
+import { usePrefixedId } from '@enonic/ui';
 import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useFieldRegistry } from '../context/field-registry-context';
@@ -174,6 +175,8 @@ export const InputFieldResolved = ({
   definition,
 }: InputFieldResolvedProps): ReactElement => {
   const t = useInputTypesPhrases();
+  const generatedLabelId = usePrefixedId(undefined, 'input-label');
+  const labelId = input.getLabel() ? generatedLabelId : undefined;
   const inputName = input.getName();
   const descriptor = definition.descriptor;
   const config = useMemo(
@@ -638,8 +641,9 @@ export const InputFieldResolved = ({
           : undefined;
       return (
         <div data-component={INPUT_FIELD_NAME} className="flex flex-col">
-          <InputLabel className="mb-2" input={input} />
+          <InputLabel className="mb-2" input={input} labelId={labelId} />
           <Component
+            labelId={labelId}
             occurrenceIds={state.ids}
             values={state.values}
             onChange={handleChange}
