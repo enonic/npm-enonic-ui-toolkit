@@ -56,6 +56,8 @@ export type InputTypeComponent<C extends InputTypeConfig = InputTypeConfig> = Co
 
 /** What an `internal`-mode component receives: the whole array and the means to change it. */
 export type SelfManagedComponentProps<C extends InputTypeConfig = InputTypeConfig> = {
+  /** ID of the visible field label; absent when the schema has no label. */
+  labelId?: string;
   occurrenceIds: string[];
   values: Value[];
   onChange: (index: number, value: Value, rawValue?: string) => void;

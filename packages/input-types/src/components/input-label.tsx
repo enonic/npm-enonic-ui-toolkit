@@ -19,12 +19,15 @@ InputLabelAction.displayName = 'InputLabelAction';
 
 export type InputLabelRootProps = {
   input: Input;
+  /** ID of the label text, excluding help text and adjacent actions. */
+  labelId?: string;
   children?: ReactNode;
 } & ComponentPropsWithoutRef<'div'>;
 
 /** The field's label, persistent required text, and actions. */
 const InputLabelRoot = ({
   input,
+  labelId,
   children,
   className,
   ...props
@@ -52,7 +55,7 @@ const InputLabelRoot = ({
             hasChildren && description && 'col-span-full',
           )}
         >
-          {label}
+          <span id={labelId}>{label}</span>
           {required && <RequiredFieldIndicator />}
         </div>
       )}
