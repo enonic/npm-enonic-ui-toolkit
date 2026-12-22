@@ -16,8 +16,10 @@ export const FieldSetView = ({ fieldSet, propertySet }: FieldSetViewProps): Reac
   return (
     <fieldset className="flex flex-col" data-component="FieldSetView">
       {label && (
-        <legend className="mb-7.5 p-0 text-base font-normal uppercase leading-3.5 tracking-[0.96px]">
-          {label}
+        <legend className="mb-7.5 p-0">
+          <h3 className="m-0 text-base font-normal uppercase leading-3.5 tracking-[0.96px]">
+            {label}
+          </h3>
         </legend>
       )}
       {formItems.length > 0 && (

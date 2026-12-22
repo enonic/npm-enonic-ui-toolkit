@@ -7,6 +7,7 @@ import { type Value, ValueTypes } from '../data';
 import type { ComboBoxConfig } from '../descriptor/input-type-config';
 import { useInputTypesPhrases } from '../i18n/use-phrases';
 import type { SelfManagedComponentProps } from '../types';
+import { getInputAccessibleName } from '../utils/accessibility';
 import { getFirstError, getOccurrenceErrorMessage } from '../utils/validation';
 import { FieldError } from './field-error';
 import { SortableGridList } from './sortable-grid-list';
@@ -16,6 +17,7 @@ const COMBO_BOX_INPUT_NAME = 'ComboBoxInput';
 export type ComboBoxInputProps = SelfManagedComponentProps<ComboBoxConfig>;
 
 export const ComboBoxInput = ({
+  labelId,
   occurrenceIds,
   values,
   onAdd,
@@ -114,7 +116,8 @@ export const ComboBoxInput = ({
                 <Combobox.SearchIcon />
                 <Combobox.Input
                   data-mobile-focus-target
-                  aria-label={input.getLabel() || input.getName()}
+                  aria-labelledby={labelId}
+                  aria-label={labelId ? undefined : getInputAccessibleName(input)}
                   aria-required={occurrences.minimumBreached(selectedStrings.length) || undefined}
                   placeholder={t('enonic.inputTypes.field.optionPlaceholder')}
                 />

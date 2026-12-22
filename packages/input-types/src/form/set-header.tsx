@@ -29,6 +29,7 @@ export const SetHeader = ({
   occurrenceError,
 }: SetHeaderProps): ReactElement => {
   const t = useInputTypesPhrases();
+  const Title = label ? 'h3' : 'div';
   const isRequired = occurrences.getMinimum() > 0;
   const toggleLabel = isAllExpanded
     ? t('enonic.inputTypes.set.collapseAll')
@@ -45,8 +46,8 @@ export const SetHeader = ({
   return (
     <div className="flex flex-col gap-1" data-component={SET_HEADER_NAME}>
       <div className="flex items-baseline justify-between gap-2.5">
-        <div
-          className="min-w-0 text-base font-semibold [overflow-wrap:anywhere]"
+        <Title
+          className="m-0 min-w-0 text-base font-semibold [overflow-wrap:anywhere]"
           data-mobile-focus-target={false}
         >
           {label}
@@ -58,7 +59,7 @@ export const SetHeader = ({
               </span>
             </span>
           )}
-        </div>
+        </Title>
         {showToggle && (
           <Button
             size="sm"

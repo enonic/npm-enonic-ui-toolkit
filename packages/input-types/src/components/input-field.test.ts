@@ -33,6 +33,10 @@ const mocks = vi.hoisted(() => ({
   unsupportedInput: vi.fn(() => null),
 }));
 
+vi.mock('@enonic/ui', () => ({
+  usePrefixedId: () => 'test-input-label',
+}));
+
 vi.mock('react', () => ({
   useMemo: mocks.useMemo,
   useEffect: mocks.useEffect,
