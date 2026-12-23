@@ -31,8 +31,10 @@ const Playground = (): ReactElement => (
   <div className="flex min-h-screen flex-col gap-4 p-6">
     <div className="text-subtle max-w-120 text-sm">
       Every button raises a toast on one store. Three show at once and the rest queue; an info or a
-      success lives five seconds, a warning or an error thirty; hovering or focusing a toast holds
-      it; an action taken dismisses it. The same message twice is one toast. A toast closed from the
+      success lives five seconds, a warning or an error thirty. Important notifications can also
+      stay visible without a timer until dismissed; use “without timer” to try one. Hover or focus
+      anywhere in the stack to hold all timers; pin the stack to keep it held after leaving. An
+      action taken dismisses its toast. The same message twice is one toast. A toast closed from the
       keyboard hands its focus to the toast next to it, or back to the button that raised it. The
       list sits where the story puts it, bottom right.
     </div>
@@ -65,9 +67,11 @@ const Playground = (): ReactElement => (
       </Button>
       <Button
         variant="outline"
-        onClick={() => notifications.notify('info', 'Working, this stays up', { autoHide: false })}
+        onClick={() =>
+          notifications.notify('warning', 'Important changes need your review', { autoHide: false })
+        }
       >
-        no auto-hide
+        without timer
       </Button>
       <Button variant="outline" onClick={() => notifications.clear()}>
         clear
@@ -75,7 +79,7 @@ const Playground = (): ReactElement => (
     </div>
     <NotificationList
       notifications={notifications}
-      className="fixed right-6 bottom-6 w-full max-w-115 px-2 sm:px-0"
+      className="fixed inset-x-3 bottom-3 sm:inset-x-auto sm:right-6 sm:bottom-6 sm:w-115"
     />
   </div>
 );

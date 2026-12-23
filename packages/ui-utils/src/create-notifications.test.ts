@@ -248,6 +248,130 @@ describe('the queue', () => {
   });
 });
 
+describe('stack pauses and countdown snapshots', () => {
+  const countdown = () => store.notifications.get()[0]?.countdown;
+
+  it('publishes stable snapshots at start, pause and resume, measured on the wall clock', () => {
+    vi.setSystemTime(10_000);
+    show('Saved');
+    const initial = store.notifications.get();
+    expect(countdown()).toEqual({ durationMs: 5000, remainingMs: 5000, startedAt: 10_000 });
+    vi.advanceTimersByTime(1250);
+    expect(store.notifications.get()).toBe(initial);
+
+    const listener = vi.fn();
+    store.notifications.listen(listener);
+    const release = store.pauseAll();
+    expect(countdown()).toEqual({ durationMs: 5000, remainingMs: 3750 });
+    expect(initial[0]?.countdown?.remainingMs).toBe(5000);
+    vi.advanceTimersByTime(20_000);
+    release();
+    expect(countdown()).toEqual({ durationMs: 5000, remainingMs: 3750, startedAt: 31_250 });
+    expect(listener).toHaveBeenCalledTimes(2);
+    vi.advanceTimersByTime(3749);
+    expect(messages()).toEqual(['Saved']);
+    vi.advanceTimersByTime(1);
+    expect(messages()).toEqual([]);
+  });
+
+  it('waits for every independent reason, and releases each reason only once', () => {
+    show('Saved');
+    vi.advanceTimersByTime(1000);
+    const unhover = store.pauseAll();
+    const unfocus = store.pauseAll();
+    const unpin = store.pauseAll();
+    const activateWindow = store.pauseAll();
+    unhover();
+    unhover();
+    unfocus();
+    activateWindow();
+    vi.advanceTimersByTime(30_000);
+    expect(countdown()).toEqual({ durationMs: 5000, remainingMs: 4000 });
+    unpin();
+    vi.advanceTimersByTime(3999);
+    expect(messages()).toEqual(['Saved']);
+    vi.advanceTimersByTime(1);
+    expect(messages()).toEqual([]);
+  });
+
+  it('keeps a per-notification pause independent in either release order', () => {
+    show('Saved');
+    const release = store.pauseAll();
+    store.pause(1);
+    release();
+    vi.advanceTimersByTime(20_000);
+    expect(messages()).toEqual(['Saved']);
+    const releaseAgain = store.pauseAll();
+    store.resume(1);
+    vi.advanceTimersByTime(20_000);
+    expect(messages()).toEqual(['Saved']);
+    releaseAgain();
+    vi.advanceTimersByTime(5000);
+    expect(messages()).toEqual([]);
+  });
+
+  it('pauses arrivals and promotions before scheduling, preserving the full queued lifetime', () => {
+    const release = store.pauseAll();
+    fill();
+    show('queued');
+    expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(30_000);
+    store.dismiss(1);
+    expect(messages()).toEqual(['message 1', 'message 2', 'queued']);
+    expect(store.notifications.get().map(({ countdown: value }) => value)).toEqual(
+      Array.from({ length: 3 }, () => ({ durationMs: 5000, remainingMs: 5000 })),
+    );
+    expect(vi.getTimerCount()).toBe(0);
+    release();
+    vi.advanceTimersByTime(4999);
+    expect(messages()).toHaveLength(3);
+    vi.advanceTimersByTime(1);
+    expect(messages()).toEqual([]);
+  });
+
+  it('starts untimed notifications without a countdown or a scheduler, including promotions', () => {
+    const release = store.pauseAll();
+    fill();
+    store.notify('error', 'Working', { autoHide: false, lifetimeMs: 800 });
+    store.dismiss(1);
+    expect(store.notifications.get()[2]?.countdown).toBeUndefined();
+    release();
+    vi.advanceTimersByTime(60_000);
+    expect(messages()).toEqual(['Working']);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('keeps caller lifetimes and deduplication snapshots unchanged while paused', () => {
+    const onClose = vi.fn();
+    store.notify('warning', 'Custom', { lifetimeMs: 9000, onClose });
+    vi.advanceTimersByTime(1000);
+    const release = store.pauseAll();
+    const snapshot = store.notifications.get();
+    store.notify('warning', 'Custom', { lifetimeMs: 1000 });
+    expect(store.notifications.get()).toBe(snapshot);
+    expect(countdown()).toEqual({ durationMs: 9000, remainingMs: 8000 });
+    release();
+    vi.advanceTimersByTime(8000);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('cleans up dismissed timers, including after reentrant snapshot listeners', () => {
+    fill();
+    const unlisten = store.notifications.listen(() => store.clear());
+    const release = store.pauseAll();
+    expect(messages()).toEqual([]);
+    expect(vi.getTimerCount()).toBe(0);
+    unlisten();
+    release();
+    show('Next batch');
+    expect(countdown()?.remainingMs).toBe(5000);
+    store.clear();
+    expect(vi.getTimerCount()).toBe(0);
+    release();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
 describe('dismiss', () => {
   it('drops the notification and leaves the rest to live out their own lifetimes', () => {
     const dismissFirst = show('Saved');

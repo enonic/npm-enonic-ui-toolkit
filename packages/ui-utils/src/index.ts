@@ -30,6 +30,7 @@ export {
 } from './notifications';
 export type {
   NotificationAction,
+  NotificationCountdown,
   NotificationData,
   NotificationOptions,
   NotificationsState,
