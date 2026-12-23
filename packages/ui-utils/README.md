@@ -113,8 +113,17 @@ host's stack, never in a second one. The policy it keeps:
   lifetime then, not when it was raised.
 - **A warning or an error stays thirty seconds, the rest five**, unless `lifetimeMs` says
   otherwise or `autoHide` is off; a lifetime past what `setTimeout` can wait, `MAX_LIFETIME_MS`, is
-  held there. `pause` and `resume` hold and continue what is left — the list calls them on hover
-  and focus.
+  held there. `pause(id)` and `resume(id)` hold and continue one notification independently.
+- **Stack pauses compose.** `pauseAll()` holds visible timers and future arrivals or promotions,
+  and returns an idempotent release function. Timers resume with their remaining time only after
+  every release has been called and their individual pause has been released. Queued entries
+  keep their full lifetimes. The `notifications` stream also carries `pauseAll`, so adapters
+  retaining that stream retain independent pause ownership.
+- **Countdowns are observable snapshots.** Each visible timed entry has a `countdown` containing
+  `durationMs`, `remainingMs` and, while running, `startedAt`. `startedAt` uses `Date.now()`;
+  `remainingMs` is measured at that instant. Pausing omits `startedAt`. Untimed entries have no
+  countdown. `notifications.listen` reports these transitions, with stable snapshots between
+  changes; it does not tick on every animation frame.
 - **`owner` is what `dismissOwned` takes down** when a mount is revoked; `onClose` is called once
   when a toast leaves, whichever way, and one that throws is reported and costs no other its close.
 

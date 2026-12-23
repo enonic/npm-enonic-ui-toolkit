@@ -196,8 +196,10 @@ Outside a render — a host's `theme`, a script with no framework — `readResol
 else: the kit holds no instance. The application exports its one store, renders the list once
 where its shell puts the corner, and hands the same store to every `Host` it creates for a mount.
 An action taken dismisses the toast, and so does the close; a toast raised with `autoHide: false`
-stays until one or the other; a hovered or focused toast holds its lifetime; a toast closed from
-the keyboard hands its focus to the toast next to it, or back to where the stack was entered from;
+stays until one or the other. Hover or focus anywhere in the stack, including its global pin and
+the gaps, holds every visible timer. Pinning holds the stack after leaving it; unpinning resumes
+only after hover, focus and page inactivity have also ended. The pin resets when the stack
+empties. A toast closed from the keyboard hands its focus to the toast next to it, or back to where the stack was entered from;
 the stack announces an info or a success politely and a warning or an error assertively.
 
 ```tsx
@@ -210,5 +212,23 @@ export const notifications = createNotifications();
 
 notifications.notify('success', 'Deleted', { actions: [{ label: 'Undo', onClick: undo }] });
 ```
+
+Controls use native Tab, Shift+Tab, Enter and Space. Toast bodies are not focus targets.
+The list passes the store's countdown snapshots to `Toast`'s countdown bar; dismissal remains
+with the store. An application's `I18nProvider` translates the pin's `notifications.pin` and
+`notifications.unpin` phrases under `enonic.uiKit`, alongside the region label.
+
+Tab visibility comes from `documentVisibility` in `@enonic/ui-utils/admin-events`. Hidden tabs
+hold the stack's timers until visible again and every other pause has been released.
+
+Adapters can expose only the original store methods while keeping the original `notifications`
+stream; its pause lease preserves caller-owned individual pauses. Custom stores provide
+`pauseAll()` on the store or stream to compose stack pauses with individual pauses.
+
+The countdown integration requires the published `@enonic/ui` release containing
+[PR #651](https://github.com/enonic/npm-enonic-ui/pull/651). Keep the toolkit PR in Draft until
+that release is published, the toolkit's UI dependency and peer ranges require it, and checks
+pass against the installed release. A local UI build can validate development, but is not the
+release dependency; do not commit local links or a speculative version.
 
 Part of the [Enonic UI Toolkit](https://github.com/enonic/npm-enonic-ui-toolkit).

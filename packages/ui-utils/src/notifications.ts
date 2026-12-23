@@ -5,6 +5,14 @@ export type NotificationAction = {
   onClick: () => void;
 };
 
+/** A lifetime snapshot; a running snapshot measures remainingMs at Date.now()'s startedAt. */
+export type NotificationCountdown = {
+  durationMs: number;
+  remainingMs: number;
+  /** Omitted while paused. */
+  startedAt?: number;
+};
+
 /** What a toast is raised with: the host contract's options, and what an application's own may add. */
 export type NotificationOptions = NotifyOptions & {
   actions?: readonly NotificationAction[];
@@ -24,6 +32,8 @@ export type NotificationData = {
   message: string;
   autoHide: boolean;
   lifetimeMs: number;
+  /** Present only for visible, timed notifications. */
+  countdown?: NotificationCountdown;
   actions: readonly NotificationAction[];
   owner?: string;
   onClose?: () => void;

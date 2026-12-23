@@ -1,4 +1,11 @@
-import { type FocusEventHandler, type MouseEventHandler, type Ref, useRef } from 'react';
+import {
+  type FocusEventHandler,
+  type MouseEventHandler,
+  type Ref,
+  useCallback,
+  useLayoutEffect,
+  useRef,
+} from 'react';
 
 // Inside a shadow root `document.activeElement` is the host, so the focus is read from the root
 // the element is in.
@@ -23,7 +30,8 @@ export type FocusHandOff = {
    * hands it to the toast next to it, or back to where the focus came from when the stack was
    * entered.
    */
-  handOff: (wrapper: HTMLElement | undefined) => void;
+  beforeChange: (ids: readonly number[]) => void;
+  element: () => HTMLDivElement | null;
 };
 
 export function useFocusHandOff(): FocusHandOff {
@@ -53,19 +61,38 @@ export function useFocusHandOff(): FocusHandOff {
     closedByKeyboard.current = detail === 0;
   };
 
-  const handOff = (wrapper: HTMLElement | undefined): void => {
-    if (wrapper == null || !closedByKeyboard.current || !hasFocus(wrapper)) {
+  const beforeChange = useCallback((ids: readonly number[]): void => {
+    const element = stack.current;
+    if (element == null || !hasFocus(element)) {
       return;
     }
-    const neighbour = wrapper.nextElementSibling ?? wrapper.previousElementSibling;
+    const focused = activeElementAround(element);
+    const wrapper = focused?.closest<HTMLElement>('[data-notification-id]');
+    if (
+      ids.length > 0 &&
+      (!closedByKeyboard.current ||
+        wrapper == null ||
+        ids.includes(Number(wrapper.dataset.notificationId)))
+    ) {
+      return;
+    }
+    const wrappers = [...element.querySelectorAll<HTMLElement>('[data-notification-id]')];
+    const index = wrapper == null ? -1 : wrappers.indexOf(wrapper);
+    const kept = (candidate: HTMLElement): boolean =>
+      ids.includes(Number(candidate.dataset.notificationId));
+    const neighbour =
+      wrappers.slice(index + 1).find(kept) ?? wrappers.slice(0, index).findLast(kept);
     const target = neighbour?.querySelector('button') ?? enteredFrom.current;
     if (target?.isConnected) {
       target.focus();
     }
-  };
+  }, []);
+
+  useLayoutEffect(() => () => beforeChange([]), [beforeChange]);
 
   return {
     stackProps: { ref: stack, onFocusCapture, onBlurCapture, onClickCapture },
-    handOff,
+    beforeChange,
+    element: useCallback(() => stack.current, []),
   };
 }

@@ -1,20 +1,24 @@
-import { cn, Toast, usePhrases } from '@enonic/ui';
+import { cn, IconButton, Toast, usePhrases } from '@enonic/ui';
 import { isUrgent, type Notifications } from '@enonic/ui-utils';
+import { documentVisibility } from '@enonic/ui-utils/admin-events';
+import { Pin } from 'lucide-react';
 import {
   type ReactElement,
   useCallback,
   useEffect,
-  useRef,
+  useLayoutEffect,
   useState,
   useSyncExternalStore,
 } from 'react';
 
 import { notificationListPhrases } from './notification-list.phrases';
 import { hasFocus, useFocusHandOff } from './use-focus-hand-off';
+import { useStackPause } from './use-stack-pause';
 
 export type NotificationListProps = {
   /** The store the application created with `createNotifications`. */
-  notifications: Pick<Notifications, 'notifications' | 'dismiss' | 'pause' | 'resume'>;
+  notifications: Pick<Notifications, 'notifications' | 'dismiss' | 'pause' | 'resume'> &
+    Partial<Pick<Notifications, 'pauseAll'>>;
   /** Where the stack sits: the application places it, since where the corner is depends on the shell. */
   className?: string;
   'data-component'?: string;
@@ -24,7 +28,7 @@ const NOTIFICATION_LIST_NAME = 'NotificationList';
 
 /**
  * The toasts on screen, one `Toast` each with its actions and a close, and two `aria-live` regions
- * that announce them. Hover and focus pause a toast's lifetime, so an action is never pulled out
+ * that announce them. Hover, focus and the pin hold the whole stack, so an action is never pulled out
  * from under a pointer or a keyboard user halfway to it; an action taken dismisses the toast. A
  * toast closed from the keyboard hands its focus to the toast next to it, or back to where the
  * focus came from when the stack was entered.
@@ -35,10 +39,47 @@ const NotificationList = ({
   'data-component': componentName = NOTIFICATION_LIST_NAME,
 }: NotificationListProps): ReactElement => {
   const readable = store.notifications;
-  const subscribe = useCallback((onChange: () => void) => readable.listen(onChange), [readable]);
+  const { stackProps, beforeChange, element } = useFocusHandOff();
+  const { pinned, togglePin, setPause, reset } = useStackPause(store);
+  const subscribe = useCallback(
+    (onChange: () => void) =>
+      readable.listen((next) => {
+        beforeChange(next.map(({ id }) => id));
+        if (next.length === 0) {
+          reset();
+        }
+        onChange();
+      }),
+    [readable, beforeChange, reset],
+  );
   const read = useCallback(() => readable.get(), [readable]);
   const notifications = useSyncExternalStore(subscribe, read);
   const t = usePhrases(notificationListPhrases);
+  const pinLabel = t(
+    pinned ? 'enonic.uiKit.notifications.unpin' : 'enonic.uiKit.notifications.pin',
+  );
+
+  useLayoutEffect(() => {
+    const doc = element()?.ownerDocument;
+    if (doc == null) {
+      return;
+    }
+    const visibility = documentVisibility(doc);
+    const syncVisibility = (visible: boolean): void => setPause('page', !visible);
+    syncVisibility(visibility.get());
+    return visibility.listen(syncVisibility);
+  }, [element, setPause]);
+
+  useLayoutEffect(() => {
+    // Removing a focused control does not dispatch blur in every browser.
+    const stack = element();
+    if (stack != null) {
+      setPause('focus', hasFocus(stack));
+    }
+    if (notifications.length === 0) {
+      setPause('hover', false);
+    }
+  }, [notifications, element, setPause]);
 
   // ! Announced reliably only if the region predates its content: the regions stay mounted, the
   // ! toasts themselves are silenced with `aria-live="off"`, and what the store held before the
@@ -48,14 +89,6 @@ const NotificationList = ({
     setMounted(true);
   }, []);
   const announced = mounted ? notifications : [];
-
-  const wrappers = useRef(new Map<number, HTMLDivElement>());
-  const { stackProps, handOff } = useFocusHandOff();
-
-  const dismissFrom = (id: number): void => {
-    handOff(wrappers.current.get(id));
-    store.dismiss(id);
-  };
 
   return (
     <div
@@ -79,31 +112,47 @@ const NotificationList = ({
           ))}
       </div>
 
-      <div {...stackProps} className="flex flex-col items-center gap-2.5">
-        {notifications.map(({ id, tone, message, actions }) => (
-          <div
-            key={id}
-            ref={(element) => {
-              if (element == null) {
-                wrappers.current.delete(id);
-              } else {
-                wrappers.current.set(id, element);
-              }
-            }}
-            className="pointer-events-auto w-full"
-            onMouseEnter={() => store.pause(id)}
-            onMouseLeave={({ currentTarget }) => !hasFocus(currentTarget) && store.resume(id)}
-            onFocusCapture={() => store.pause(id)}
-            onBlurCapture={({ currentTarget }) =>
-              !currentTarget.matches(':hover') && store.resume(id)
-            }
-          >
+      <div
+        {...stackProps}
+        data-click-outside-ignore
+        className="pointer-events-auto flex flex-col items-end gap-2.5"
+        onPointerEnter={({ pointerType }) => pointerType !== 'touch' && setPause('hover', true)}
+        onPointerLeave={({ pointerType }) => pointerType !== 'touch' && setPause('hover', false)}
+        onFocusCapture={(event) => {
+          if (!event.currentTarget.contains(event.target as Node)) return;
+          stackProps.onFocusCapture(event);
+          setPause('focus', true);
+        }}
+        onBlurCapture={(event) => {
+          if (!event.currentTarget.contains(event.target as Node)) return;
+          stackProps.onBlurCapture(event);
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+            setPause('focus', false);
+          }
+        }}
+      >
+        {notifications.length > 0 && (
+          <IconButton
+            icon={Pin}
+            iconSize="md"
+            size="sm"
+            variant={pinned ? 'solid' : 'text'}
+            iconClassName={pinned ? 'fill-current' : undefined}
+            aria-label={pinLabel}
+            title={pinLabel}
+            aria-pressed={pinned}
+            onClick={togglePin}
+          />
+        )}
+        {notifications.map(({ id, tone, message, actions, countdown }) => (
+          <div key={id} data-notification-id={id} className="w-full">
             <Toast
               open
               withClose
               role="status"
               aria-live="off"
-              onOpenChange={(open) => !open && dismissFrom(id)}
+              countdown={countdown}
+              onOpenChange={(open) => !open && store.dismiss(id)}
             >
               <Toast.Icon tone={tone} />
               <Toast.Description>{message}</Toast.Description>
@@ -114,7 +163,7 @@ const NotificationList = ({
                     try {
                       onClick();
                     } finally {
-                      dismissFrom(id);
+                      store.dismiss(id);
                     }
                   }}
                 >
