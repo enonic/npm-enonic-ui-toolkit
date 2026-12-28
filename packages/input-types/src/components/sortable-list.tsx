@@ -116,8 +116,9 @@ export type SortableListProps<T> = {
   itemClassName?: string | ((context: SortableListItemContext<T>) => string);
   containerProps?: SortableListContainerProps;
   /**
-   * Overriding `role` drops dnd-kit's button ARIA, so supply `aria-disabled` and
-   * `aria-roledescription` too; a roving tab stop consumer returns `tabIndex`.
+   * Overriding `role` drops dnd-kit's button ARIA, so supply `aria-roledescription`
+   * too; a roving tab stop consumer returns `tabIndex`. Set `aria-disabled` only
+   * when the row's content is disabled, independently of reordering.
    */
   getItemProps?: (context: SortableListItemContext<T>) => SortableListItemProps;
   /** Whether dnd-kit returns focus to the activator after a keyboard drag. */
@@ -271,8 +272,6 @@ const SortableListItem = <T,>({
     typeof itemClassName === 'function' ? itemClassName(context) : itemClassName;
   const itemProps = getItemProps?.(context);
   const hasCustomRole = itemProps?.role != null;
-  // dnd-kit's aria-disabled says "not draggable", which reads right only on its own button role.
-  const defaultAriaDisabled = hasCustomRole ? !enabled || undefined : attributes['aria-disabled'];
 
   const grip = isMovable && (
     <button
@@ -287,6 +286,7 @@ const SortableListItem = <T,>({
       )}
       tabIndex={-1}
       disabled={!enabled}
+      aria-disabled={attributes['aria-disabled']}
       aria-label={dragLabel}
       {...(fullRowDraggable ? undefined : listeners)}
     >
@@ -303,7 +303,7 @@ const SortableListItem = <T,>({
       onBlur={handleBlur}
       role={itemProps?.role ?? (attributes.role as ElementRole)}
       tabIndex={itemProps?.tabIndex ?? (isMovable && enabled ? attributes.tabIndex : undefined)}
-      aria-disabled={itemProps?.['aria-disabled'] ?? defaultAriaDisabled}
+      aria-disabled={itemProps?.['aria-disabled']}
       aria-pressed={hasCustomRole ? undefined : attributes['aria-pressed']}
       aria-roledescription={
         itemProps?.['aria-roledescription'] ??

@@ -382,7 +382,6 @@ const SortableGridListItem = <T,>({
       onBlur={handleBlur}
       role={isMovable ? (attributes.role as ElementRole) : undefined}
       tabIndex={isNavigable ? (isTabStop ? 0 : -1) : undefined}
-      aria-disabled={isMovable ? attributes['aria-disabled'] : undefined}
       aria-pressed={isMovable ? attributes['aria-pressed'] : undefined}
       aria-roledescription={isMovable ? attributes['aria-roledescription'] : undefined}
       aria-describedby={isMovable ? attributes['aria-describedby'] : undefined}
@@ -421,6 +420,7 @@ const SortableGridListItem = <T,>({
           )}
           tabIndex={-1}
           disabled={!enabled}
+          aria-disabled={attributes['aria-disabled']}
           aria-label={dragLabel}
           {...(fullRowDraggable ? undefined : listeners)}
         >
