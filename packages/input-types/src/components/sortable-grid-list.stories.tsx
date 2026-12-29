@@ -50,8 +50,8 @@ function Demo({
         enabled={enabled}
         fullRowDraggable={fullRowDraggable}
         dragLabel="Drag to reorder"
-        className="flex flex-col gap-y-2"
-        itemClassName={itemClassName ?? 'gap-2'}
+        className={cn('flex flex-col', itemClassName ? 'gap-y-2' : 'gap-y-1')}
+        itemClassName={itemClassName ?? 'gap-2 p-1'}
         renderItem={({ item }) => (
           <div className={cn('flex-1 rounded-md px-3 py-2 font-medium text-sm', item.color)}>
             {item.label}
@@ -96,8 +96,8 @@ function ButtonDemo({ fullRowDraggable, showHelp = false }: ButtonDemoProps) {
           enabled
           fullRowDraggable={fullRowDraggable}
           dragLabel="Drag to reorder"
-          className="flex flex-col gap-y-2"
-          itemClassName="gap-2"
+          className="flex flex-col gap-y-1"
+          itemClassName="gap-2 p-1"
           renderItem={({ item }) => (
             <div
               className={cn(
@@ -154,7 +154,7 @@ function RovingDemo() {
         enabled
         fullRowDraggable
         dragLabel="Drag to reorder"
-        className="flex flex-col gap-y-2"
+        className="flex flex-col gap-y-1"
         itemClassName={({ isFocused }) =>
           cn('gap-2 rounded-xl border border-transparent p-1', isFocused && 'border-ring/50')
         }
