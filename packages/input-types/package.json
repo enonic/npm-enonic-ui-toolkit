@@ -60,7 +60,7 @@
     "@enonic/ui": "^1.8.0",
     "@enonic/ui-utils": "workspace:^",
     "@radix-ui/react-slot": "^1.5.0",
-    "@storybook/preact-vite": "~10.6.0",
+    "@storybook/preact-vite": "~11.1.0",
     "@testing-library/preact": "~3.2.6",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
