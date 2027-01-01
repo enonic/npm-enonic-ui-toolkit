@@ -49,8 +49,8 @@ importers:
         specifier: ~10.6.0
         version: 10.6.7(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(storybook@10.6.9(@types/react@19.3.3)(react@19.3.1)(vite-plus@0.2.9(@types/node@26.6.11)(@voidzero-dev/vite-plus-core@0.2.9(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(publint@0.3.25)(typescript@7.0.2))(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@2.7.0)(publint@0.3.25)(typescript@7.0.2)))
       '@storybook/addon-themes':
-        specifier: ~10.6.0
-        version: 10.6.7(storybook@10.6.9(@types/react@19.3.3)(react@19.3.1)(vite-plus@0.2.9(@types/node@26.6.11)(@voidzero-dev/vite-plus-core@0.2.9(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(publint@0.3.25)(typescript@7.0.2))(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@2.7.0)(publint@0.3.25)(typescript@7.0.2)))
+        specifier: ~10.6.9
+        version: 10.6.9(storybook@10.6.9(@types/react@19.3.3)(react@19.3.1)(vite-plus@0.2.9(@types/node@26.6.11)(@voidzero-dev/vite-plus-core@0.2.9(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(publint@0.3.25)(typescript@7.0.2))(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@2.7.0)(publint@0.3.25)(typescript@7.0.2)))
       '@storybook/preact-vite':
         specifier: ~10.6.0
         version: 10.6.7(@voidzero-dev/vite-plus-core@0.2.9(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(publint@0.3.25)(typescript@7.0.2))(preact@10.29.8)(storybook@10.6.9(@types/react@19.3.3)(react@19.3.1)(vite-plus@0.2.9(@types/node@26.6.11)(@voidzero-dev/vite-plus-core@0.2.9(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(publint@0.3.25)(typescript@7.0.2))(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@2.7.0)(publint@0.3.25)(typescript@7.0.2)))
@@ -1063,10 +1063,10 @@ packages:
       '@types/react':
         optional: true
 
-  '@storybook/addon-themes@10.6.7':
-    resolution: {integrity: sha512-1nwGqsIm5btynuccrS7ReRY04JwFjc3vV6mZYlT5c0Jdk4cS3qvbo+VoIaXvyVNC2u/HrJ802ytZi40eaq9MqA==}
+  '@storybook/addon-themes@10.6.9':
+    resolution: {integrity: sha512-U0WbLiPFHtPtVxS1vopaDRV8cy3vd/zIeyb46Wgxd8620xV+E8mnIxHkWP4rkl4dCs0qKibV8VaWcfII2dQsmw==}
     peerDependencies:
-      storybook: ^10.6.7
+      storybook: ^10.6.9
 
   '@storybook/builder-vite@10.6.7':
     resolution: {integrity: sha512-6DI3XP4He/nMMK4vGLl9tkneygr5bJvYx5EwNZMzw15tCosvGuWRREBvWqTHjZdoRa8HJpqosoFm60splBoAew==}
@@ -2220,6 +2220,7 @@ packages:
 
   tw-animate-css@1.4.0:
     resolution: {integrity: sha512-7bziOlRqH0hJx80h/3mbicLW7o8qLsH5+RaLR2t+OHM3D0JlWGODQKQ4cxbK7WlvmUxpcj6Kgu6EKqjrGFe3QQ==}
+    deprecated: Versions prior to 1.5.0 are no longer maintained. Please update to version 1.5.0+
 
   typescript@7.0.2:
     resolution: {integrity: sha512-8FYau96o3NKOhbjKi/qNvG/W5jhzxkbdm5sj9AbZ/5T5sWqn3hJgLfGx27sRKZWTvyzCP8dLRBTf5tBTSRVUNA==}
@@ -2838,7 +2839,7 @@ snapshots:
     transitivePeerDependencies:
       - '@types/react-dom'
 
-  '@storybook/addon-themes@10.6.7(storybook@10.6.9(@types/react@19.3.3)(react@19.3.1)(vite-plus@0.2.9(@types/node@26.6.11)(@voidzero-dev/vite-plus-core@0.2.9(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(publint@0.3.25)(typescript@7.0.2))(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@2.7.0)(publint@0.3.25)(typescript@7.0.2)))':
+  '@storybook/addon-themes@10.6.9(storybook@10.6.9(@types/react@19.3.3)(react@19.3.1)(vite-plus@0.2.9(@types/node@26.6.11)(@voidzero-dev/vite-plus-core@0.2.9(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(publint@0.3.25)(typescript@7.0.2))(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@2.7.0)(publint@0.3.25)(typescript@7.0.2)))':
     dependencies:
       storybook: 10.6.9(@types/react@19.3.3)(react@19.3.1)(vite-plus@0.2.9(@types/node@26.6.11)(@voidzero-dev/vite-plus-core@0.2.9(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(publint@0.3.25)(typescript@7.0.2))(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@2.7.0)(publint@0.3.25)(typescript@7.0.2))
       ts-dedent: 2.3.0
