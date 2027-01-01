@@ -9,12 +9,12 @@ packages:
 catalog:
   # Types for the Node the toolchain runs on (.nvmrc). The published packages are browser
   # code with a lower engines floor; `scripts/assert-externals.mjs` keeps `node:*` out of them.
-  '@types/node': ^26.6.11
-  '@types/react': ^19.3.3
+  '@types/node': ^26.6.12
+  '@types/react': ^19.3.4
   '@types/react-dom': ^19.2.4
   preact: ^10.29.8
   publint: ^0.3.24
-  typescript: ^7.0.2
+  typescript: ^7.1.2
   vite: npm:@voidzero-dev/vite-plus-core@0.2.9
   vite-plus: 0.2.9
   vitest: 4.1.10
